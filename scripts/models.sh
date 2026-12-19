@@ -16,4 +16,16 @@ fetch "$clip/tokenizer.json" clip.json
 fetch "$clip/onnx/text_model_quantized.onnx" clip.onnx
 fetch "$clip/onnx/vision_model_quantized.onnx" vision.onnx
 cd "$dest"
-sha256sum text.* clip.* vision.onnx
+sha256sum -c - <<'CHECKSUMS'
+da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0  text.json
+afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1  text.onnx
+f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd  clip.json
+73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a  clip.onnx
+583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299  vision.onnx
+CHECKSUMS
+if [[ ! -d vosk-model-small-en-us-0.15 ]]; then
+    curl -fLsS https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip -o voice.zip
+    echo '30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498  voice.zip' | sha256sum -c -
+    unzip -oq voice.zip
+    rm voice.zip
+fi

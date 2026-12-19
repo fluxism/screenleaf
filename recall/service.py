@@ -1,240 +1,559 @@
 """Desktop application operations shared by the native shell and integration tests."""
-import time,os,io,base64,threading,json,re,subprocess,tempfile,shutil,secrets,queue,urllib.parse
+
+import base64
+import io
+import json
+import os
+import queue
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from datetime import date
 from pathlib import Path
-from datetime import date,datetime
-from PIL import Image,ImageChops,ImageOps
-from .store import ROOT,Store,DEFAULT,vault_key,binary,thumbnail,FIELDS
-from .search import search,brief,parse,compare,workflows,recover,models_ready,embed,midnight
-from .privacy import safeurl,SECRET,matches
-from .intelligence import b64,caption,savekey,prepare,answer
+
+from PIL import Image, ImageChops
+
 from .broker import Broker
-from .capture import Capture,locked
-def uri(data,fmt='webp'):return f'data:image/{fmt};base64,'+b64(data)
+from .capture import Capture, locked
+from .intelligence import answer, b64, caption, deep, index_semantic, prepare, savekey
+from .privacy import safeurl
+from .search import (
+    brief,
+    compare,
+    embed,
+    midnight,
+    models_ready,
+    parse,
+    recover,
+    search,
+    workflows,
+)
+from .store import DEFAULT, ROOT, Store, binary, thumbnail, vault_key
+
+
+def uri(data, fmt="webp"):
+    return f"data:image/{fmt};base64," + b64(data)
+
+
 def image_data(s):
-    im=Image.open(io.BytesIO(base64.b64decode(s.split(',')[-1])))
-    if im.width*im.height>40_000_000:raise ValueError('Image too large')
-    return im.convert('RGB')
-def require_pass(db,p):
-    if not secrets.compare_digest(p.encode().hex(),db.key):raise ValueError('Incorrect archive passphrase')
+    im = Image.open(io.BytesIO(base64.b64decode(s.split(",")[-1])))
+    if im.width * im.height > 40_000_000:
+        raise ValueError("Image too large")
+    return im.convert("RGB")
+
+
+def require_pass(db, p):
+    if not secrets.compare_digest(p.encode().hex(), db.key):
+        raise ValueError("Incorrect archive passphrase")
+
+
 def destination(path):
-    p=Path(path).expanduser()
-    if not p.is_absolute():raise ValueError('Use an absolute path')
+    p = Path(path).expanduser()
+    if not p.is_absolute():
+        raise ValueError("Use an absolute path")
     return p
-def project_name(s):return re.sub(r'[^a-z0-9-]+','-',s.lower()).strip('-')[:46] or 'workflow'
+
+
+def policy():
+    path = Path("/etc/recall3/policy.json")
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def enforce(cfg):
+    rules = policy()
+    if rules.get("disableCloud"):
+        cfg["level"] = min(1, int(cfg["level"]))
+    if rules.get("disableImages"):
+        cfg["screens"] = False
+    if rules.get("exclude"):
+        cfg["exclude"] = ", ".join(
+            dict.fromkeys([cfg["exclude"], rules["exclude"]])
+        ).strip(", ")
+    return cfg
+
+
+def project_name(s):
+    return re.sub(r"[^a-z0-9-]+", "-", s.lower()).strip("-")[:46] or "workflow"
+
+
 class Service:
-    def __init__(self,emit,demo=False):
-        self.emit=emit;self.demo=demo;self.db=None;self.path=ROOT/'history.db'
-        self.cap=None;self.guard=threading.RLock();self.broker=Broker(self);self.tmp=None
-        self.now=None;self.packs={};self.resume=0;self.lastbackup=0;self.lastcloud=0;self.state='Paused'
-        self.jobs=queue.Queue(100);self.epoch=0;self.seen={};self.last_error=''
-        self.qrkey=None;self.pending=False;self.voice=None
-        if demo:self.sample()
-        threading.Thread(target=self.jobs_loop,daemon=True).start()
+    def __init__(self, emit, demo=False):
+        self.emit = emit
+        self.demo = demo
+        self.db = None
+        self.path = ROOT / "history.db"
+        self.cap = None
+        self.guard = threading.RLock()
+        self.broker = Broker(self)
+        self.tmp = None
+        self.now = None
+        self.packs = {}
+        self.resume = 0
+        self.lastbackup = 0
+        self.lastcloud = 0
+        self.state = "Paused"
+        self.jobs = queue.Queue(100)
+        self.epoch = 0
+        self.seen = {}
+        self.last_error = ""
+        self.qrkey = None
+        self.pending = False
+        self.voice = None
+        if demo:
+            self.sample()
+        threading.Thread(target=self.jobs_loop, daemon=True).start()
+
     def sample(self):
         from .demo import demo
-        self.tmp=tempfile.TemporaryDirectory();self.db=demo(Path(self.tmp.name)/'sample.db');self.demo=True
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = demo(Path(self.tmp.name) / "sample.db")
+        self.demo = True
+
     def jobs_loop(self):
         while True:
-            db,epoch,id=self.jobs.get()
+            db, epoch, id = self.jobs.get()
             try:
-                if db!=self.db or epoch!=self.epoch:continue
-                cfg=db.settings
-                if models_ready():embed(db,id)
-                if cfg['level']==4 and self.cap and self.cap.alive and time.time()-self.lastcloud>cfg['visionGap'] and db.one(id,',grid')['grid']:
-                    if epoch!=self.epoch or db!=self.db:continue
-                    self.lastcloud=time.time();caption(db,id)
-                    if models_ready():embed(db,id)
-                if cfg['autoExport'] and time.time()-self.lastbackup>3600 and self.db==db:
-                    db.export(cfg['autoExport']);self.lastbackup=time.time()
-            except Exception as e:self.last_error=str(e)[:140]
-            finally:self.jobs.task_done()
-    def enqueue(self,id):
-        try:self.jobs.put_nowait((self.db,self.epoch,id))
-        except queue.Full:self.last_error='Index queue busy. Rebuild vectors from Settings.'
+                if db != self.db or epoch != self.epoch:
+                    continue
+                cfg = db.settings
+                if models_ready():
+                    embed(db, id)
+                if (
+                    cfg["level"] == 4
+                    and self.cap
+                    and self.cap.alive
+                    and time.time() - self.lastcloud > cfg["visionGap"]
+                ):
+                    if epoch != self.epoch or db != self.db:
+                        continue
+                    self.lastcloud = time.time()
+                    if cfg["cloudVision"] and db.one(id, ",grid")["grid"]:
+                        caption(db, id)
+                    if cfg["cloudEmbed"] and epoch == self.epoch:
+                        index_semantic(db, id)
+                if (
+                    cfg["autoExport"]
+                    and time.time() - self.lastbackup > 3600
+                    and self.db == db
+                ):
+                    db.export(cfg["autoExport"])
+                    self.lastbackup = time.time()
+            except Exception as e:
+                self.last_error = str(e)[:140]
+            finally:
+                self.jobs.task_done()
+
+    def enqueue(self, id):
+        try:
+            self.jobs.put_nowait((self.db, self.epoch, id))
+        except queue.Full:
+            self.last_error = "Index queue busy. Rebuild vectors from Settings."
+
     def status(self):
-        d=self.db
-        info=dict(exists=self.path.exists(),demo=self.demo,unlocked=bool(d),capturing=bool(self.cap and self.cap.alive),state=self.state,
-            modelReady=models_ready(),config=d.settings if d else DEFAULT,backlog=self.jobs.qsize(),error=self.last_error,
-            grant=self.broker.grant and self.broker.grant['expires'],resume=self.resume,envKey=bool(os.getenv('OPENAI_API_KEY')))
+        d = self.db
+        info = dict(
+            exists=self.path.exists(),
+            demo=self.demo,
+            unlocked=bool(d),
+            capturing=bool(self.cap and self.cap.alive),
+            state=self.state,
+            modelReady=models_ready(),
+            config=d.settings if d else DEFAULT,
+            backlog=self.jobs.qsize(),
+            error=self.last_error,
+            grant=self.broker.grant and self.broker.grant["expires"],
+            resume=self.resume,
+            envKey=bool(os.getenv("OPENAI_API_KEY")),
+        )
         if d:
-            info.update(d.rows("select count(*) total,min(ts) oldest,max(end) newest,count(vectors) [indexed] from moments")[0])
-            info['size']=d.path.stat().st_size
-            info['usage']=d.rows("select kind,count(*) n,sum(amount) bytes,sum(input) i,sum(output) o from audit where ts>=? group by kind",[midnight(date.today())])
+            info.update(
+                d.rows(
+                    "select count(*) total,min(ts) oldest,max(end) newest,count(vectors) [indexed] from moments"
+                )[0]
+            )
+            info["size"] = d.path.stat().st_size
+            info["usage"] = d.rows(
+                "select kind,count(*) n,sum(amount) bytes,sum(input) i,sum(output) o from audit where ts>=? group by kind",
+                [midnight(date.today())],
+            )
         return info
-    def command(self,op,p):
-        if op=='browser':
+
+    def command(self, op, p):
+        if op == "browser":
             if self.cap and self.cap.alive:
-                self.cap.browsers[str(p['client'])[:50]]=[dict(title=w['title'][:500],url=safeurl(w['url']),ts=time.time()) for w in p['windows'][:30] if not w.get('private')]
-        elif op=='event':
-            if self.cap and self.cap.alive and self.cap.cfg['events'] and p.get('action') in ('Button activated','Selection changed','Saved document','Tab changed'):
-                self.cap.context['action']=p['action']
-        elif op=='panic':self.panic()
-        elif op=='pause':self.stop()
-        else:self.emit('show',p.get('query','')[:300])
+                self.cap.browsers[str(p["client"])[:50]] = [
+                    dict(title=w["title"][:500], url=safeurl(w["url"]), ts=time.time())
+                    for w in p["windows"][:30]
+                    if not w.get("private")
+                ]
+        elif op == "event":
+            if (
+                self.cap
+                and self.cap.alive
+                and self.cap.cfg["events"]
+                and p.get("action")
+                in (
+                    "Button activated",
+                    "Selection changed",
+                    "Saved document",
+                    "Tab changed",
+                )
+            ):
+                self.cap.event = p["action"]
+        elif op == "panic":
+            self.panic()
+        elif op == "pause":
+            self.stop()
+        else:
+            self.emit("show", p.get("query", "")[:300])
+
     def stop(self):
-        self.resume=0;self.epoch+=1
-        if self.cap:self.cap.stop()
-        self.state='Paused';self.qrkey=None
-        self.emit('refresh',None)
+        self.resume = 0
+        self.epoch += 1
+        self.packs.clear()
+        if self.cap:
+            self.cap.stop()
+            self.cap = None
+        self.state = "Paused"
+        self.qrkey = None
+        self.emit("refresh", None)
+
     def panic(self):
-        self.stop();self.now=None;self.packs.clear();self.broker.grant=None
-        if self.db:self.db.remove([r['id'] for r in self.db.rows('select id from moments where end>=?',[time.time()-600])])
-        self.emit('clear',None)
+        self.stop()
+        self.now = None
+        self.packs.clear()
+        self.broker.grant = None
+        if self.db:
+            self.db.remove(
+                [
+                    r["id"]
+                    for r in self.db.rows(
+                        "select id from moments where end>=?", [time.time() - 600]
+                    )
+                ]
+            )
+        self.emit("clear", None)
+
     def lock(self):
         with self.guard:
-            self.stop();self.now=None;self.packs.clear();self.broker.grant=None
-            db=self.db;self.db=None;self.last_error=''
-            if db:db.close()
-            if self.tmp:self.tmp.cleanup();self.tmp=None
-            self.demo=False;self.emit('locked',None)
-    def start(self,once=False,passphrase=''):
-        if not self.db or self.demo:raise ValueError('Create or unlock your personal archive first')
-        if self.cap and self.cap.alive:raise ValueError('Pause the current capture first')
-        if locked():raise ValueError('Session is locked or lock status unavailable')
-        if not once and not (self.db.settings['screens'] or self.db.settings['events']):raise ValueError('Enable screens or activity')
-        if not once and self.db.settings['qrTrust']:
-            if len(passphrase)<10 or passphrase.encode().hex()==self.db.key:raise ValueError('Choose a separate vault passphrase of 10+ characters')
-            from nacl.secret import SecretBox
-            self.qrkey=vault_key(passphrase,self.db.salt)
-            check=self.db.get('vault')
-            if check:SecretBox(self.qrkey).decrypt(bytes.fromhex(check))
-            else:self.db.put('vault',bytes(SecretBox(self.qrkey).encrypt(b'OK')).hex())
-        self.db.prune()
-        def notice(kind,data):
-            if cap is not self.cap:return
-            if kind=='indexed':self.enqueue(data)
-            elif kind=='now':self.now=data;self.emit('now',None)
-            elif kind=='state':self.state=data
-            elif kind=='stopped' and self.state!='Paused':self.state='Stopped · '+data
-            self.emit('refresh',None)
-        self.cap=cap=Capture(self.db,notice,once,self.qrkey)
-        self.state='Waiting for KDE';cap.start()
-    def rows(self,q='',limit=120,picture=None,semantic=True):
-        rows=search(self.db,q,limit,semantic,picture)
-        for r in rows:
-            extra=self.db.one(r['id'],',thumb')
-            r['thumb']=uri(extra['thumb']) if extra['thumb'] else ''
-            r['text']=r['text'][:350];r['note']=r['note'][:250];r['visual']=r['visual'][:300]
-        return rows
-    def perform(self,op,a):
-        if op=='status':return self.status()
-        if op=='unlock':
-            with self.guard:
-                if self.db:raise ValueError('Archive already open')
-                if a.get('demo'):self.sample()
-                else:
-                    if locked():raise ValueError('Unlock your Plasma session first')
-                    create=a.get('create',False)
-                    self.db=Store(self.path,a['password'],create)
-                    if create:self.db.configure(a['config'])
-                    self.db.prune()
-                return self.status()
-        if op=='restore':
-            if self.db or self.path.exists():raise ValueError('Restore requires an empty profile')
-            src=destination(a['path']);temp=Store(src,a['password']);temp.close()
-            self.path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-            with src.open('rb') as f,self.path.open('xb') as out:shutil.copyfileobj(f,out)
-            return True
-        db=self.db
-        if not db:raise ValueError('Locked')
-        if op=='lock':return self.lock()
-        if op=='start':return self.start(a.get('once',False),a.get('passphrase',''))
-        if op=='stop':
             self.stop()
-            if a.get('minutes'):self.resume=time.time()+int(a['minutes'])*60
-            return
-        if op=='panic':return self.panic()
-        if op=='config':
-            if not self.demo:require_pass(db,a['password'])
-            self.stop();self.broker.grant=None;self.packs.clear()
-            cfg=db.settings|a['config']
-            if a.get('key') and not self.demo:savekey(cfg,a['key'])
-            if cfg.get('autoExport'):
-                target=destination(cfg['autoExport'])
-                if target.suffix!='.r3':raise ValueError('Use a .r3 destination')
-                cfg['autoExport']=str(target)
-            db.configure(cfg);db.prune()
-            return self.status()
-        if op=='list':
-            pic=image_data(a['picture']) if a.get('picture') else None
-            return self.rows(a.get('q',''),a.get('limit',120),pic,a.get('semantic',True))
-        if op=='detail':
-            id=a['id']
-            if id==0:
-                im,r,boxes=self.now
-                return dict(r,id=0,image=uri(binary(im,'PNG'),'png'),boxes=boxes)
-            r=db.one(id,',boxes,grid,qr is not null protected')
-            r['boxes']=json.loads(r['boxes']);r['image']=''
-            if r.pop('grid'):
-                qrkey=vault_key(a['password'],db.salt) if a.get('password') else None
-                im=db.image(id,qrkey)
-                r['image']=uri(binary(im,'PNG'),'png')
-            return r
-        if op=='dismiss':self.now=None;return
-        if op=='edit':
-            db.edit(a['id'],project=a['project'][:200],note=a['note'][:20000]);self.enqueue(a['id']);return
-        if op=='delete':
-            self.stop();self.broker.grant=None;self.packs.clear()
-            if a.get('all'):
-                if not self.demo:require_pass(db,a['password'])
-                ids=[r['id'] for r in db.rows('select id from moments')]
-            elif a.get('minutes'):ids=[r['id'] for r in db.rows('select id from moments where end>=?',[time.time()-60*a['minutes']])]
-            elif a.get('field') in ('app','url','project'):
-                ids=[r['id'] for r in db.rows('select id from moments where '+a['field']+'=?',[a['value']])]
-            elif a.get('range'):
-                _,start,end,_=parse(a['range']);ids=[r['id'] for r in db.rows('select id from moments where ts<? and end>=?',[end,start])]
-            else:ids=a['ids']
-            db.remove(ids);return len(ids)
-        if op=='export':db.export(destination(a['path']));return
-        if op=='grant':
-            if not self.demo:require_pass(db,a.pop('password'))
-            self.broker.permit(**a);return
-        if op=='revoke':self.broker.grant=None;return
-        if op=='reindex':
-            if not models_ready():raise ValueError('Run scripts/models.sh first')
-            for r in db.rows("select id from moments where vectors is null"):
-                if self.db!=db:break
-                embed(db,r['id'])
-            return
-        if op=='prepare':
-            pack=prepare(db,a['q'],a.get('ids'),a.get('images'))
-            self.packs.clear();token=secrets.token_hex(16);self.packs[token]=pack
-            return dict(token=token,**pack)
-        if op=='answer':
-            pack=self.packs.pop(a['token'])
-            result=answer(db,pack)
-            for id in pack['ids']:db.one(id)
-            return result
-        if op=='insights':
-            rows=search(db,a.get('q',''),1500)
-            return dict(summary=brief(rows),workflows=workflows(rows),projects=sorted(set(r['project'] for r in rows if r['project'])),apps=sorted(set(r['app'] for r in rows)),count=len(rows))
-        if op=='recover':return recover([db.one(i) for i in a['ids']])
-        if op=='diff':
-            x,y=map(db.one,a['ids']);diff=compare(x,y);image=''
-            if db.one(x['id'],',grid')['grid'] and db.one(y['id'],',grid')['grid']:
-                im=db.image(y['id']);prev=db.image(x['id']).resize(im.size)
-                mask=ImageChops.difference(im,prev).convert('L').point(lambda v:255 if v>10 else 0)
-                image=uri(thumbnail(Image.composite(im,Image.new('RGB',im.size,'#171827'),mask),(1550,1000)))
-            return dict(text=diff,image=image)
-        if op=='near':
-            row=db.one(a['id'])
-            return db.rows('select id,title,app,ts from moments where monitor=? and ts between ? and ? order by ts limit 100',[row['monitor'],row['ts']-600,row['ts']+900])
-        if op=='voice':
-            # Microphone is open for the explicitly requested query only.
-            exe=shutil.which('whisper-cli');model=os.environ.get('RECALL_WHISPER')
-            if not exe or not model:raise ValueError('Set RECALL_WHISPER and install whisper-cli for local voice queries')
-            with tempfile.TemporaryDirectory(dir=os.environ['XDG_RUNTIME_DIR']) as td:
-                wav=td+'/q.wav'
-                subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-f','pulse','-i','default','-t','6','-ar','16000','-ac','1',wav],check=True,timeout=12)
-                return subprocess.run([exe,'-m',model,'-f',wav,'-nt','-np'],capture_output=True,text=True,timeout=80,check=True).stdout.strip()
-        if op=='speak':
-            subprocess.Popen(['espeak-ng','--stdin'],stdin=subprocess.PIPE).communicate(a['text'][:4000].encode());return
-        if op=='save':
-            path=destination(a['path'])
-            if path.suffix not in ('.md','.txt','.png','.ics'):raise ValueError('Use .md, .txt, .png or .ics')
-            with path.open('xb') as f:
-                if path.suffix=='.png':image_data(a['data']).save(f,'PNG')
-                else:f.write(a['data'].encode())
-            return str(path)
-        raise ValueError('Unknown operation')
+            self.now = None
+            self.packs.clear()
+            self.broker.grant = None
+            db = self.db
+            self.db = None
+            self.last_error = ""
+            if db:
+                db.close()
+            if self.tmp:
+                self.tmp.cleanup()
+                self.tmp = None
+            self.demo = False
+            self.emit("locked", None)
 
+    def start(self, once=False, passphrase=""):
+        if not self.db or self.demo:
+            raise ValueError("Create or unlock your personal archive first")
+        if self.cap and self.cap.alive:
+            raise ValueError("Pause the current capture first")
+        if policy().get("disableCapture") or (once and policy().get("disableImages")):
+            raise ValueError("Capture restricted by administrator")
+        if locked():
+            raise ValueError("Session is locked or lock status unavailable")
+        if not once and not (self.db.settings["screens"] or self.db.settings["events"]):
+            raise ValueError("Enable screens or activity")
+        if not once and self.db.settings["qrTrust"]:
+            if len(passphrase) < 10 or passphrase.encode().hex() == self.db.key:
+                raise ValueError("Choose a separate vault passphrase of 10+ characters")
+            from nacl.secret import SecretBox
+
+            self.qrkey = vault_key(passphrase, self.db.salt)
+            check = self.db.get("vault")
+            if check:
+                SecretBox(self.qrkey).decrypt(bytes.fromhex(check))
+            else:
+                self.db.put("vault", bytes(SecretBox(self.qrkey).encrypt(b"OK")).hex())
+        self.db.prune()
+
+        def notice(kind, data):
+            if cap is not self.cap:
+                return
+            if kind == "indexed":
+                self.enqueue(data)
+            elif kind == "now":
+                self.now = data
+                self.emit("now", None)
+            elif kind == "state":
+                self.state = data
+            elif kind == "stopped" and self.state != "Paused":
+                self.state = "Stopped · " + data
+            self.emit("refresh", None)
+
+        self.cap = cap = Capture(self.db, notice, once, self.qrkey)
+        self.state = "Waiting for KDE"
+        cap.start()
+
+    def rows(self, q="", limit=120, picture=None, semantic=True):
+        rows = search(self.db, q, limit, semantic, picture)
+        for r in rows:
+            extra = self.db.one(r["id"], ",thumb")
+            r["thumb"] = uri(extra["thumb"]) if extra["thumb"] else ""
+            r["text"] = r["text"][:350]
+            r["note"] = r["note"][:250]
+            r["visual"] = r["visual"][:300]
+        return rows
+
+    def perform(self, op, a):
+        if op == "status":
+            return self.status()
+        if op == "unlock":
+            with self.guard:
+                if self.db:
+                    raise ValueError("Archive already open")
+                if a.get("demo"):
+                    self.sample()
+                else:
+                    if locked():
+                        raise ValueError("Unlock your Plasma session first")
+                    create = a.get("create", False)
+                    if self.demo:
+                        raise ValueError("Restart without --demo")
+                    candidate = Store(self.path, a["password"], create)
+                    try:
+                        candidate.configure(
+                            enforce(
+                                candidate.settings | (a["config"] if create else {})
+                            )
+                        )
+                        candidate.prune()
+                    except Exception:
+                        candidate.close()
+                        raise
+                    self.db = candidate
+                return self.status()
+        if op == "restore":
+            if self.db or self.path.exists():
+                raise ValueError("Restore requires an empty profile")
+            src = destination(a["path"])
+            temp = Store(src, a["password"])
+            temp.close()
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with src.open("rb") as f, self.path.open("xb") as out:
+                shutil.copyfileobj(f, out)
+            return True
+        db = self.db
+        if not db:
+            raise ValueError("Locked")
+        if op == "lock":
+            return self.lock()
+        if op == "policy":
+            return policy()
+        if op == "start":
+            return self.start(a.get("once", False), a.get("passphrase", ""))
+        if op == "stop":
+            self.stop()
+            if a.get("minutes"):
+                self.resume = time.time() + int(a["minutes"]) * 60
+            return
+        if op == "panic":
+            return self.panic()
+        if op == "config":
+            if not self.demo:
+                require_pass(db, a["password"])
+            self.stop()
+            self.broker.grant = None
+            self.packs.clear()
+            cfg = enforce(db.settings | a["config"])
+            if a.get("key") and not self.demo:
+                savekey(cfg, a["key"])
+            if cfg.get("autoExport"):
+                target = destination(cfg["autoExport"])
+                if target.suffix != ".r3":
+                    raise ValueError("Use a .r3 destination")
+                cfg["autoExport"] = str(target)
+            db.configure(cfg)
+            db.prune()
+            return self.status()
+        if op == "deep":
+            ids = deep(db, a["q"])
+            return [db.one(id) for id in ids]
+        if op == "session":
+            r = db.one(a["id"])
+            related = db.rows(
+                "select id,ts,end from moments where app=? and ts<=? order by ts desc",
+                (r["app"], r["ts"]),
+            )
+            ids = []
+            cutoff = r["ts"]
+            for other in related:
+                if cutoff - other["end"] > 600:
+                    break
+                ids.append(other["id"])
+                cutoff = other["ts"]
+            return ids
+        if op == "list":
+            pic = image_data(a["picture"]) if a.get("picture") else None
+            return self.rows(
+                a.get("q", ""), a.get("limit", 120), pic, a.get("semantic", True)
+            )
+        if op == "detail":
+            id = a["id"]
+            if id == 0:
+                im, r, boxes = self.now
+                return dict(r, id=0, image=uri(binary(im, "PNG"), "png"), boxes=boxes)
+            r = db.one(id, ",boxes,grid,qr is not null protected")
+            r["boxes"] = json.loads(r["boxes"])
+            r["image"] = ""
+            if r.pop("grid"):
+                qrkey = vault_key(a["password"], db.salt) if a.get("password") else None
+                im = db.image(id, qrkey)
+                r["image"] = uri(binary(im, "PNG"), "png")
+            return r
+        if op == "dismiss":
+            self.now = None
+            return
+        if op == "edit":
+            db.edit(a["id"], project=a["project"][:200], note=a["note"][:20000])
+            self.enqueue(a["id"])
+            return
+        if op == "timeline":
+            start, end = a["start"], a["end"]
+            return db.rows(
+                "select monitor,cast((ts-?)*84/(? - ?) as int) slot,count(*) n,max(id) id,max(ts) ts from moments where ts>=? and ts<? group by monitor,slot",
+                [start, end, start, start, end],
+            )
+        if op == "preview":
+            r = db.one(a["id"], ",thumb")
+            return dict(
+                thumb=uri(r["thumb"]) if r["thumb"] else "", app=r["app"], ts=r["ts"]
+            )
+        if op == "delete":
+            self.stop()
+            self.broker.grant = None
+            self.packs.clear()
+            if a.get("all"):
+                if not self.demo:
+                    require_pass(db, a["password"])
+                ids = [r["id"] for r in db.rows("select id from moments")]
+            elif a.get("minutes"):
+                ids = [
+                    r["id"]
+                    for r in db.rows(
+                        "select id from moments where end>=?",
+                        [time.time() - 60 * a["minutes"]],
+                    )
+                ]
+            elif a.get("field") in ("app", "url", "project"):
+                ids = [
+                    r["id"]
+                    for r in db.rows(
+                        "select id from moments where " + a["field"] + "=?",
+                        [a["value"]],
+                    )
+                ]
+            elif a.get("range"):
+                _, start, end, _ = parse(a["range"])
+                ids = [
+                    r["id"]
+                    for r in db.rows(
+                        "select id from moments where ts<? and end>=?", [end, start]
+                    )
+                ]
+            else:
+                ids = a["ids"]
+            db.remove(ids)
+            return len(ids)
+        if op == "export":
+            db.export(destination(a["path"]))
+            return
+        if op == "grant":
+            if policy().get("disableAgents"):
+                raise ValueError("Agent access restricted by administrator")
+            if not self.demo:
+                require_pass(db, a.pop("password"))
+            self.broker.permit(**a)
+            return
+        if op == "revoke":
+            self.broker.grant = None
+            return
+        if op == "reindex":
+            if not models_ready():
+                raise ValueError("Run scripts/models.sh first")
+            for r in db.rows("select id from moments where vectors is null"):
+                if self.db != db:
+                    break
+                embed(db, r["id"])
+            return
+        if op == "prepare":
+            pack = prepare(db, a["q"], a.get("ids"), a.get("images"))
+            self.packs.clear()
+            token = secrets.token_hex(16)
+            self.packs[token] = pack
+            return dict(token=token, **pack)
+        if op == "answer":
+            pack = self.packs.pop(a["token"])
+            result = answer(db, pack)
+            for id in pack["ids"]:
+                db.one(id)
+            return result
+        if op == "insights":
+            rows = search(db, a.get("q", ""), 1500)
+            return dict(
+                summary=brief(rows),
+                workflows=workflows(rows),
+                projects=sorted(set(r["project"] for r in rows if r["project"])),
+                apps=sorted(set(r["app"] for r in rows)),
+                count=len(rows),
+            )
+        if op == "recover":
+            return recover([db.one(i) for i in a["ids"]])
+        if op == "diff":
+            x, y = map(db.one, a["ids"])
+            diff = compare(x, y)
+            image = ""
+            if db.one(x["id"], ",grid")["grid"] and db.one(y["id"], ",grid")["grid"]:
+                im = db.image(y["id"])
+                prev = db.image(x["id"]).resize(im.size)
+                mask = (
+                    ImageChops.difference(im, prev)
+                    .convert("L")
+                    .point(lambda v: 255 if v > 10 else 0)
+                )
+                image = uri(
+                    thumbnail(
+                        Image.composite(im, Image.new("RGB", im.size, "#171827"), mask),
+                        (1550, 1000),
+                    )
+                )
+            return dict(text=diff, image=image)
+        if op == "near":
+            row = db.one(a["id"])
+            return db.rows(
+                "select id,title,app,ts from moments where monitor=? and ts between ? and ? order by ts limit 100",
+                [row["monitor"], row["ts"] - 600, row["ts"] + 900],
+            )
+        if op == "voice":
+            from .voice import listen
+
+            return listen()
+        if op == "speak":
+            subprocess.Popen(
+                ["espeak-ng", "--stdin"], stdin=subprocess.PIPE
+            ).communicate(a["text"][:4000].encode())
+            return
+        if op == "save":
+            path = destination(a["path"])
+            if path.suffix not in (".md", ".txt", ".png", ".ics"):
+                raise ValueError("Use .md, .txt, .png or .ics")
+            with path.open("xb") as f:
+                if path.suffix == ".png":
+                    image_data(a["data"]).save(f, "PNG")
+                else:
+                    f.write(a["data"].encode())
+            return str(path)
+        raise ValueError("Unknown operation")

@@ -25,6 +25,6 @@ p=subprocess.Popen(['.venv/bin/python','-c',"from PySide6.QtWidgets import *;a=Q
 time.sleep(3)
 print(cap.context,cap.state,store.rows('select app,title from moments'))
 cap.stop();p.terminate()
-assert cap.context and store.rows('select app from moments')
+assert store.rows('select app from moments') and not cap.context
 PY
 EOS
