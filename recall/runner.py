@@ -1,0 +1,18 @@
+"""KRunner hands the query off without exposing search results to Plasma."""
+import dbus,dbus.service,dbus.mainloop.glib
+from gi.repository import GLib
+from .broker import request
+class Runner(dbus.service.Object):
+    @dbus.service.method('org.kde.krunner1',out_signature='a(sss)')
+    def Actions(self):return []
+    @dbus.service.method('org.kde.krunner1',in_signature='s',out_signature='a(sssuda{sv})')
+    def Match(self,q):
+        if not q.lower().startswith('recall '):return []
+        return [(q[7:],'Search in Recall³','edit-find',100,1.0,{})]
+    @dbus.service.method('org.kde.krunner1',in_signature='ss')
+    def Run(self,q,_):
+        request(dict(op='show',query=q))
+if __name__=='__main__':
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    runner=Runner(dbus.service.BusName('org.recall3.Runner',bus=dbus.SessionBus()),'/runner')
+    GLib.MainLoop().run()

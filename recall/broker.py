@@ -35,6 +35,7 @@ class Broker:
         with self.lock:self.grant=dict(project=project,since=now-3600*min(8760,max(.1,float(hours))),until=now,expires=now+60*min(120,max(1,float(minutes))),images=bool(images),session=None)
     def handle(self,p):
         op=p['op']
+        if op=='browser-active':return bool(self.app.cap and self.app.cap.alive)
         if op in ('show','panic','pause','askui','browser','event'):
             self.app.command(op,p);return True
         db=self.app.db
