@@ -1,0 +1,4 @@
+interface:
+  display_name: "Recall³ History"
+  short_description: "Find and cite past screen activity with Recall³"
+  default_prompt: "Use $recall-history to find and cite what I was working on before my last break."
