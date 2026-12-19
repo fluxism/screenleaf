@@ -117,11 +117,18 @@ class Window(QMainWindow):
         self.timer.timeout.connect(self.tick)
         self.timer.start(1100)
         self.check = None
+        self.last_tick = time.clock_gettime(time.CLOCK_BOOTTIME)
         if not demo:
             self.s.broker.start()
 
     def tick(self):
+        now = time.clock_gettime(time.CLOCK_BOOTTIME)
+        elapsed = now - self.last_tick
+        self.last_tick = now
         if self.s.db and not self.s.demo:
+            if elapsed > 12:
+                self.s.lock()
+                return
             if self.check and self.check.done() and self.check.result():
                 self.s.lock()
                 self.check = None

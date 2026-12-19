@@ -84,6 +84,7 @@ class Service:
     def __init__(self, emit, demo=False):
         self.emit = emit
         self.demo = demo
+        self.demo_only = demo
         self.db = None
         self.path = ROOT / "history.db"
         self.cap = None
@@ -98,11 +99,8 @@ class Service:
         self.state = "Paused"
         self.jobs = queue.Queue(100)
         self.epoch = 0
-        self.seen = {}
         self.last_error = ""
         self.qrkey = None
-        self.pending = False
-        self.voice = None
         if demo:
             self.sample()
         threading.Thread(target=self.jobs_loop, daemon=True).start()
@@ -116,7 +114,7 @@ class Service:
 
     def jobs_loop(self):
         while True:
-            db, epoch, id = self.jobs.get()
+            db, epoch, id, captured = self.jobs.get()
             try:
                 if db != self.db or epoch != self.epoch:
                     continue
@@ -124,7 +122,8 @@ class Service:
                 if models_ready():
                     embed(db, id)
                 if (
-                    cfg["level"] == 4
+                    captured
+                    and cfg["level"] == 4
                     and self.cap
                     and self.cap.alive
                     and time.time() - self.lastcloud > cfg["visionGap"]
@@ -148,9 +147,9 @@ class Service:
             finally:
                 self.jobs.task_done()
 
-    def enqueue(self, id):
+    def enqueue(self, id, captured=False):
         try:
-            self.jobs.put_nowait((self.db, self.epoch, id))
+            self.jobs.put_nowait((self.db, self.epoch, id, captured))
         except queue.Full:
             self.last_error = "Index queue busy. Rebuild vectors from Settings."
 
@@ -284,13 +283,14 @@ class Service:
             if cap is not self.cap:
                 return
             if kind == "indexed":
-                self.enqueue(data)
+                self.enqueue(data, captured=True)
             elif kind == "now":
                 self.now = data
                 self.emit("now", None)
             elif kind == "state":
                 self.state = data
             elif kind == "stopped" and self.state != "Paused":
+                self.qrkey = None
                 self.state = "Stopped · " + data
             self.emit("refresh", None)
 
@@ -321,7 +321,7 @@ class Service:
                     if locked():
                         raise ValueError("Unlock your Plasma session first")
                     create = a.get("create", False)
-                    if self.demo:
+                    if self.demo_only:
                         raise ValueError("Restart without --demo")
                     candidate = Store(self.path, a["password"], create)
                     try:
@@ -337,6 +337,8 @@ class Service:
                     self.db = candidate
                 return self.status()
         if op == "restore":
+            if self.demo_only:
+                raise ValueError("Restart without --demo")
             if self.db or self.path.exists():
                 raise ValueError("Restore requires an empty profile")
             src = destination(a["path"])
@@ -490,13 +492,18 @@ class Service:
                 embed(db, r["id"])
             return
         if op == "prepare":
+            epoch = self.epoch
             pack = prepare(db, a["q"], a.get("ids"), a.get("images"))
+            if self.db is not db or self.epoch != epoch:
+                raise ValueError("Review expired")
             self.packs.clear()
             token = secrets.token_hex(16)
             self.packs[token] = pack
             return dict(token=token, **pack)
         if op == "answer":
             pack = self.packs.pop(a["token"])
+            for id in pack["ids"]:
+                db.one(id)
             result = answer(db, pack)
             for id in pack["ids"]:
                 db.one(id)

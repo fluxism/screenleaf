@@ -48,7 +48,7 @@ def eligible(context, cfg, browsers=()):
     active = None
     local = False
     events_only = False
-    for w in context["windows"]:
+    for w in context.get("windows", []):
         if w.get("hidden") and not context.get("window_stream"):
             continue
         label = w["app"] + " " + w["title"]
@@ -71,6 +71,8 @@ def eligible(context, cfg, browsers=()):
             ]
             if len(candidates) != 1 or not (url := safeurl(candidates[0]["url"])):
                 raise ValueError("Unverified browser")
+        if SECRET.search(url):
+            raise ValueError("Sensitive window")
         label += " " + url
         if matches(label, cfg["exclude"]) or (
             cfg["allow"] and not matches(label, cfg["allow"])

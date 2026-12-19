@@ -4,19 +4,19 @@ pkgrel=1
 pkgdesc='Searchable, encrypted Wayland history for KDE Plasma'
 arch=('x86_64')
 license=('GPL-3.0-or-later')
-depends=(python uv python-dbus python-gobject python-numpy python-pillow python-pynacl python-rapidfuzz python-onnxruntime-cpu python-qrcode python-secretstorage pyside6 qt6-webengine xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-base gst-plugins-good sqlcipher tesseract ttf-dejavu curl unzip)
+depends=(python uv python-dbus python-gobject python-numpy python-pillow python-pynacl python-rapidfuzz python-onnxruntime-cpu python-qrcode python-secretstorage pyside6 qt6-webengine xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-base sqlcipher tesseract ttf-dejavu curl unzip)
 optdepends=('espeak-ng: read selections' 'ffmpeg: voice queries' 'tesseract-data-eng: English OCR' 'ollama: local answers')
 options=('!strip' '!debug')
 package() {
     local root="$pkgdir/opt/recall3"
     install -d "$root" "$pkgdir/usr/bin"
     cd "$startdir/.."
-    cp -r recall scripts browser skills packaging/recall3-runner.desktop "$root/"
+    cp -r recall scripts browser skills docs packaging/recall3-runner.desktop "$root/"
     mkdir -p "$root/packaging"
     mv "$root/recall3-runner.desktop" "$root/packaging/"
     find "$root" -type d -name __pycache__ -prune -exec rm -r {} +
     install -m755 recall3 setup.sh "$root/"
-    install -m644 LICENSE README.md requirements.lock "$root/"
+    install -m644 LICENSE PLAN.md README.md requirements.lock "$root/"
     ln -s /opt/recall3/recall3 "$pkgdir/usr/bin/recall3"
     ln -s /opt/recall3/setup.sh "$pkgdir/usr/bin/recall3-setup"
 }

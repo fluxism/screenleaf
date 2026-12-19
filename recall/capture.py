@@ -264,7 +264,7 @@ class Capture:
         )
         opts = dict(
             types=dbus.UInt32(2 if self.cfg["level"] == 0 else 3),
-            multiple=dbus.Boolean(not self.once),
+            multiple=dbus.Boolean(not self.once and self.cfg["level"] != 0),
             cursor_mode=dbus.UInt32(1),
         )
         if self.cfg["restore"] and not self.once:
@@ -279,6 +279,11 @@ class Capture:
         )
 
     def open(self, data):
+        if self.cfg["level"] == 0 and (
+            len(data["streams"]) != 1
+            or int(data["streams"][0][1].get("source_type", 0)) != 2
+        ):
+            raise ValueError("High privacy requires a single window")
         self.window_stream = any(
             int(props.get("source_type", 2)) == 2 for node, props in data["streams"]
         )
@@ -454,6 +459,9 @@ class Capture:
                         meta.get("url"),
                         generation,
                     ) and time.time() - last < max(45, self.cfg["interval"] * 2):
+                        if time.time() - self.lastactivity >= self.cfg["idle"]:
+                            self.cache[mon] = (fp, id, time.time(), app)
+                            continue
                         if time.time() - self.lastactivity < self.cfg["idle"]:
                             with self.guard, self.db.lock, self.db.db:
                                 if self.alive and generation == self.generation:
@@ -481,7 +489,10 @@ class Capture:
                     ):
                         protected = None
                 with self.guard:
-                    if not self.alive or locked():
+                    if not self.alive:
+                        break
+                    if locked():
+                        self.fail("Locked")
                         break
                     if (
                         generation != self.generation

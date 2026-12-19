@@ -232,3 +232,49 @@ def test_mcp_stdio(tmp_path, monkeypatch, db):
     finally:
         b.server.shutdown()
         b.server.server_close()
+
+
+def test_profiles_and_local_only(db, monkeypatch):
+    from recall import service
+
+    db.configure(dict(level=0, events=True, atspi=True, restore=True))
+    assert not any(db.settings[k] for k in ["atspi", "restore", "events"])
+    context = dict(
+        ts=time.time(),
+        windows=[
+            dict(app="Kate", active=True, title="Public"),
+            dict(app="Konsole", active=False, title="Sensitive project"),
+        ],
+    )
+    m = eligible(context, DEFAULT | dict(localOnly="Konsole"))
+    assert "local-only" in m["tags"]
+    i, _ = db.add(m)
+    db.configure(dict(level=4))
+    assert prepare(db, "query", [i])["level"] == -1
+    monkeypatch.setattr(
+        service, "policy", lambda: dict(disableCloud=True, disableImages=True)
+    )
+    cfg = service.enforce(db.settings.copy())
+    assert not cfg["screens"] and cfg["level"] == 1
+
+
+def test_cloud_budget_and_deletion(db, monkeypatch):
+    from recall import intelligence
+
+    db.configure(dict(level=4, daily=0, cloudEmbed=True))
+    monkeypatch.setattr(intelligence, "key", lambda _: "dummy")
+    with pytest.raises(ValueError, match="Daily request"):
+        intelligence.call(db, "never send", confirmed=True)
+    i, _ = db.add({"text": "synthetic public data"})
+    db.store_semantic(i, "test", b"dummy")
+    db.remove([i])
+    assert not db.rows("select id from semantic")
+
+
+def test_single_window_privacy(db):
+    from recall.capture import Capture
+
+    db.configure(dict(level=0))
+    cap = Capture(db, lambda *_: None)
+    with pytest.raises(ValueError, match="single window"):
+        cap.open(dict(streams=[(1, dict(source_type=1))]))
