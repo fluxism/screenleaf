@@ -19,16 +19,20 @@ fi
 for flag in "$@"; do
  case "$flag" in
  --models) ./scripts/models.sh ;;
- --desktop)
-    mkdir -p "$HOME/.local/bin" "$data/applications" "$data/krunner/dbusplugins" "$data/dbus-1/services" "$conf/systemd/user"
+ --desktop|--service)
+    mkdir -p "$HOME/.local/bin" "$data/applications" "$data/krunner/dbusplugins" "$data/dbus-1/services" "$conf/systemd/user" "$data/icons/hicolor/scalable/apps"
+    install -m644 recall/ui/mark.svg "$data/icons/hicolor/scalable/apps/org.recall3.Desktop.svg"
     if [[ ! -e "$HOME/.local/bin/recall3" ]]; then ln -s "$app" "$HOME/.local/bin/recall3"; fi
     cat >"$data/applications/org.recall3.Desktop.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Recall³
+GenericName=Desktop History
+Keywords=Recall;Recall3;History;Screenshots;OCR;Timeline;
 Comment=Search past screens and activities
 Exec="$app"
-Icon=$PWD/recall/ui/mark.svg
+Icon=org.recall3.Desktop
+Terminal=false
 Categories=Utility;Qt;KDE;
 Actions=Pause;Forget;
 
@@ -46,11 +50,11 @@ DESKTOP
 [Unit]
 Description=Recall³ desktop history
 PartOf=graphical-session.target
-After=graphical-session.target
+After=graphical-session-pre.target plasma-plasmashell.service
 
 [Service]
 Type=simple
-ExecStart="$app"
+ExecStart="$app" --background
 UMask=0077
 LimitCORE=0
 Restart=on-failure
@@ -58,6 +62,15 @@ Restart=on-failure
 [Install]
 WantedBy=graphical-session.target
 UNIT
+    if command -v kbuildsycoca6 >/dev/null; then
+        # A terminal or build tool may force C.UTF-8. Plasma uses a separate
+        # application cache for the login language inherited through LANG.
+        env -u LC_ALL kbuildsycoca6 --noincremental
+    fi
+    if [[ "$flag" == --service ]]; then
+        systemctl --user daemon-reload
+        systemctl --user enable --now recall3.service
+    fi
     ;;
  --agents)
     skills="${CODEX_HOME:-$HOME/.codex}/skills"
@@ -65,7 +78,7 @@ UNIT
     if [[ ! -e "$skills/recall-history" ]]; then ln -s "$PWD/skills/recall-history" "$skills/recall-history"; fi
     if ! codex mcp get recall3 >/dev/null 2>&1; then codex mcp add recall3 -- "$app" mcp; fi
     ;;
- *) echo 'Usage: ./setup.sh [--models] [--desktop] [--agents]' >&2; exit 2 ;;
+ *) echo 'Usage: ./setup.sh [--models] [--desktop | --service] [--agents]' >&2; exit 2 ;;
  esac
 done
 echo "Ready. Run $app --demo or $app"

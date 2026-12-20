@@ -31,7 +31,8 @@ Run setup as your own user. It builds a system-site-packages virtual environment
 |---|---|
 | No flags | Set up the local application. OCR, search, timeline and encrypted archiving work without optional models. |
 | `--models` | Download and verify local MiniLM, CLIP and Vosk assets. Approximately 215 MB of downloads. |
-| `--desktop` | Add a user launcher, Pause and Forget actions, KRunner plugin, local command and optional systemd user unit. Does not enable autostart. |
+| `--desktop` | Install the KDE Utilities launcher, application icon, Pause and Forget actions, KRunner plugin, local command and systemd user unit. Leaves the current autostart setting unchanged. |
+| `--service` | Install the same desktop integration, enable the systemd user service at graphical login and start it now in the tray. |
 | `--agents` | Register the stdio server with Codex and link the companion skill. Requires the Codex CLI. Does not grant history access. |
 
 The demo creates an isolated temporary database and twelve invented moments. It never starts capture. Launch **Recall³** from Plasma or run `./recall3` without flags to create your archive. If installed from a checkout, keep it in place since shortcuts and integrations reference that path.
@@ -73,7 +74,9 @@ recall3 panic                   # immediately forget the last 10 minutes and pau
 
 Bind these commands in **System Settings → Keyboard → Shortcuts**. Suggested bindings are Meta+J for the viewer and Meta+Shift+Backspace for panic. No existing shortcuts are overwritten. After Plasma reloads the runner, type `recall your query` into KRunner. The runner forwards the query to an already running viewer. It does not publish snippets to the shell. KRunner may keep its own query history.
 
-Optional login launch uses `systemctl --user daemon-reload` followed by `systemctl --user enable --now recall3.service`. It opens locked. Unlocking, starting capture and permission renewal are separate actions. Timed pauses attempt to resume within the same unlocked session. A QR vault or expired portal grant may require interaction.
+Run `./setup.sh --service` to start Recall³ in the tray now and at graphical login. The service starts locked with capture off. Click the purple stacked icon or open **Utilities → Recall³** from the application menu to show the running viewer. Search for `Recall3` or `Desktop History` in Plasma. Closing the viewer hides it. A red dot marks an active capture session. Right-click the icon for status, pause, resume, forget, lock and quit.
+
+Check the unit with `systemctl --user status recall3.service`. After quitting, use `systemctl --user start recall3.service` to return to the tray. To stop it and disable login startup, use `systemctl --user disable --now recall3.service`. Unlocking, starting capture and permission renewal are separate actions. Timed pauses attempt to resume within the same unlocked session. A QR vault or expired portal grant may require interaction.
 
 ## Search
 
@@ -228,7 +231,7 @@ In a small retrieval experiment with one simulated OCR error in roughly a third 
 
 Keep a verified encrypted export before upgrading. Re-run setup after updating the source. To roll back, use the prior revision with its matching environment and a compatible backup. There is no automatic downgrade of database formats. In case of a portal error, stop and restart capture, confirm Plasma is unlocked and check that the KDE portal and PipeWire are running. If browser rules skip everything, close the unverified browser and test with an ordinary text editor.
 
-Quit the viewer. Disable the optional unit with `systemctl --user disable --now recall3.service` if enabled. Use `codex mcp remove recall3` to unregister the server. Remove the recall-history symlink only if it points to this project. The desktop installer creates user files named org.recall3.Desktop.desktop, org.recall3.Runner.service, recall3-runner.desktop and recall3.service, plus a local recall3 symlink. Remove those launchers and any browser manifests you installed. Uninstalling code leaves the encrypted archive and models intact. Delete history from the app first if you intend to discard it. Remove stored provider credentials from your desktop wallet separately.
+Quit the viewer. Disable the optional unit with `systemctl --user disable --now recall3.service` if enabled. Use `codex mcp remove recall3` to unregister the server. Remove the recall-history symlink only if it points to this project. The desktop installer adds org.recall3.Desktop.svg to the user hicolor icon theme and creates user files named org.recall3.Desktop.desktop, org.recall3.Runner.service, recall3-runner.desktop and recall3.service, plus a local recall3 symlink. Remove those launchers and any browser manifests you installed. Uninstalling code leaves the encrypted archive and models intact. Delete history from the app first if you intend to discard it. Remove stored provider credentials from your desktop wallet separately.
 
 ## License and contributions
 

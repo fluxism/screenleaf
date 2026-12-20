@@ -9,8 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QImage
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QImage, QPainter, QPen
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import (
     QWebEnginePage,
@@ -26,6 +26,22 @@ from .privacy import safeurl
 from .service import Service, image_data
 
 UI = Path(__file__).with_name("ui")
+DESKTOP_ID = "org.recall3.Desktop"
+
+
+def recording_icon(logo):
+    """Keep the app recognizable even when the tray is only 16 pixels high."""
+    result = QIcon()
+    for size in (16, 22, 24, 32, 48, 64):
+        image = logo.pixmap(QSize(size, size), 1.0)
+        with QPainter(image) as painter:
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.scale(size / 64, size / 64)
+            painter.setPen(QPen(QColor("#161522"), 4))
+            painter.setBrush(QColor("#ff465f"))
+            painter.drawEllipse(33, 33, 29, 29)
+        result.addPixmap(image)
+    return result
 
 
 class Local(QWebEnginePage):
@@ -74,7 +90,7 @@ class Window(QMainWindow):
         self.setWindowTitle("Recall³")
         self.resize(1420, 920)
         self.setMinimumSize(850, 640)
-        self.setWindowIcon(QIcon(str(UI / "mark.svg")))
+        self.setWindowIcon(QIcon.fromTheme(DESKTOP_ID, QIcon(str(UI / "mark.svg"))))
         self.bridge = Bridge(self, demo)
         self.s = self.bridge.service
         self.bridge.native.connect(self.action)
@@ -100,18 +116,30 @@ class Window(QMainWindow):
         self.view.setContextMenuPolicy(Qt.NoContextMenu)
         self.view.load(QUrl.fromLocalFile(str(UI / "index.html")))
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
+        self.recording_icon = recording_icon(self.windowIcon())
+        self.tray_state = None
         self.menu = QMenu()
+        self.status_action = self.menu.addAction("Recall³")
+        self.status_action.setEnabled(False)
         self.menu.addAction("Open Recall³", self.front)
-        self.menu.addAction("Pause", self.s.stop)
-        self.menu.addAction("Resume…", lambda: self.action("resume", None))
-        self.menu.addAction("Forget 10 minutes and pause", self.s.panic)
-        self.menu.addAction("Lock archive", self.s.lock)
+        self.menu.addSeparator()
+        self.pause_action = self.menu.addAction("Pause", self.s.stop)
+        self.resume_action = self.menu.addAction(
+            "Resume…", lambda: self.action("resume", None)
+        )
+        self.forget_action = self.menu.addAction(
+            "Forget 10 minutes and pause", self.s.panic
+        )
+        self.lock_action = self.menu.addAction("Lock archive", self.s.lock)
+        self.menu.addSeparator()
         self.menu.addAction("Quit", QApplication.quit)
+        self.menu.aboutToShow.connect(self.update_tray)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(
             lambda reason: self.front() if reason == QSystemTrayIcon.Trigger else None
         )
         if not demo:
+            self.update_tray()
             self.tray.show()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -140,13 +168,26 @@ class Window(QMainWindow):
                     self.s.start()
                 except Exception:
                     self.s.state = "Resume manually"
-        self.tray.setToolTip("Recall³ · " + self.s.state)
-        status = (
-            "media-record"
-            if self.s.cap and self.s.cap.alive
-            else "media-playback-pause"
-        )
-        self.tray.setIcon(QIcon.fromTheme(status, self.windowIcon()))
+        self.update_tray()
+
+    def update_tray(self):
+        cap = self.s.cap
+        active = bool(cap and cap.alive)
+        unlocked = self.s.db is not None
+        status = self.s.state if unlocked else "Locked"
+        if self.s.demo:
+            status = "Sample archive"
+        if self.tray_state == (active, unlocked, status):
+            return
+        self.tray_state = (active, unlocked, status)
+        label = "Recall³ · " + status
+        self.status_action.setText(label)
+        self.tray.setToolTip(label)
+        self.tray.setIcon(self.recording_icon if active else self.windowIcon())
+        self.pause_action.setEnabled(active)
+        self.resume_action.setEnabled(unlocked and not active and not self.s.demo)
+        self.forget_action.setEnabled(unlocked)
+        self.lock_action.setEnabled(unlocked)
 
     def front(self):
         self.showNormal()
@@ -194,8 +235,11 @@ class Window(QMainWindow):
         if k in ("show", "resume", "now"):
             self.front()
         if k == "locked":
+            self.update_tray()
             self.view.reload()
             return
+        if k == "refresh":
+            self.update_tray()
         self.bridge.event.emit(k, json.dumps(a))
 
     def closeEvent(self, e):
@@ -210,18 +254,24 @@ def main():
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     demo = "--demo" in sys.argv
+    background = "--background" in sys.argv and not demo
     if not demo:
         lock = open(str(socket_path()) + ".lock", "a")
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            request(dict(op="show"))
+            if not background:
+                request(dict(op="show"))
             return
     app = QApplication(sys.argv)
-    app.setApplicationName("Recall³")
-    app.setDesktopFileName("org.recall3.Desktop")
+    app.setApplicationName("recall3")
+    app.setApplicationDisplayName("Recall³")
+    app.setDesktopFileName(DESKTOP_ID)
+    app.setWindowIcon(QIcon.fromTheme(DESKTOP_ID, QIcon(str(UI / "mark.svg"))))
+    app.setQuitOnLastWindowClosed(demo)
     w = Window(demo)
-    w.show()
+    if not background:
+        w.show()
     if "--preview" in sys.argv and demo:
 
         def save():
