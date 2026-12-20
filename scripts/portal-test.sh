@@ -21,7 +21,7 @@ export WAYLAND_DISPLAY=r3-test
 dbus-update-activation-environment AT_SPI_BUS_ADDRESS WAYLAND_DISPLAY XDG_RUNTIME_DIR QT_LINUX_ACCESSIBILITY_ALWAYS_ON PIPEWIRE_RUNTIME_DIR
 sleep 1
 .venv/bin/python - <<'PY'
-from recall import capture
+from recall import capture, service
 from recall.store import *
 import subprocess
 assert os.environ["WAYLAND_DISPLAY"]=="r3-test" and os.environ["HOME"].startswith("/tmp/")
@@ -54,7 +54,18 @@ for n in (["Virtual-0","Virtual-1","Share"] if os.getenv("MULTI") else ["Synthet
  time.sleep(.45)
 time.sleep(6)
 print(cap.context,cap.state,store.rows('select app,title,text from moments'))
-cap.stop(wait=True);p.terminate()
+# Saving settings stops capture, then Qt keeps dispatching GLib events.
+# A private bus disconnect must not call _exit(1) during that dispatch.
+s=service.Service(lambda *_:None)
+s.db=store
+s.cap=cap
+s.perform("config",dict(password="synthetic demo",config=dict(days=14)))
+ctx=capture.GLib.MainContext.default()
+for _ in range(50):
+ ctx.iteration(False)
+ time.sleep(.01)
+p.terminate()
+assert s.status()["config"]["days"]==14 and not s.status()["capturing"]
 assert not cap.thread.is_alive()
 assert store.rows("select app from moments where text like '%Synthetic%'") and not cap.context
 PY

@@ -210,6 +210,20 @@ def test_capture_all_ocr_stays_local(db, monkeypatch):
         inspect(im, DEFAULT)
 
 
+def test_unexpected_session_bus_loss_stops_capture(db):
+    from recall import capture
+
+    cap = capture.Capture(db, lambda *_: None)
+    cap.disconnected(None)
+    assert not cap.alive and cap.state == "Session bus disconnected"
+
+    cap = capture.Capture(db, lambda *_: None)
+    cap.stop()
+    prior = cap.state
+    cap.disconnected(None)
+    assert cap.state == prior
+
+
 def test_display_keeps_pending_frames_and_extends_idle_time(db, monkeypatch):
     from unittest.mock import Mock
 

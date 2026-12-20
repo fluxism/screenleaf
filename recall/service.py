@@ -19,6 +19,7 @@ from PIL import Image, ImageChops
 
 from .broker import Broker
 from .capture import Capture, locked
+from .diagnostics import failure, log
 from .intelligence import (
     answer,
     b64,
@@ -152,6 +153,7 @@ class Service:
                     db.export(cfg["autoExport"])
                     self.lastbackup = time.time()
             except Exception as e:
+                failure("background indexing", e)
                 self.last_error = str(e)[:140]
             finally:
                 self.jobs.task_done()
@@ -160,6 +162,7 @@ class Service:
         try:
             self.jobs.put_nowait((self.db, self.epoch, id, captured))
         except queue.Full:
+            log.warning("index queue full")
             self.last_error = "Index queue busy. Rebuild vectors from Settings."
 
     def status(self):
@@ -261,6 +264,7 @@ class Service:
 
     def lock(self):
         with self.guard:
+            log.info("locking archive")
             self.stop()
             self.now = None
             self.packs.clear()

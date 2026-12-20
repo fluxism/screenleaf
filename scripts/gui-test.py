@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 tmp = tempfile.TemporaryDirectory()
@@ -106,6 +107,10 @@ for name, selector in [
     wait("document.querySelector(" + repr(selector) + ")")
     if name == "Settings":
         check_help("#view input, #view textarea, #view select, #view button")
+        with patch("recall.app.QDesktopServices") as desktop:
+            click("[data-act=logs]")
+            desktop.openUrl.assert_called_once()
+            assert desktop.openUrl.call_args.args[0].toLocalFile() == str(Path(tmp.name) / "logs")
         assert js("document.querySelector('#captureAll').checked")
         click("[data-help=captureAll]")
         wait("$('#help-captureAll').matches(':popover-open')")

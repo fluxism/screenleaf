@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal, Slot, qVersion
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QImage, QPainter, QPen
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import (
@@ -20,13 +20,20 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QSystemTrayIcon
 
+from . import diagnostics
 from .broker import request, socket_path
 from .capture import locked
+from .diagnostics import failure, log
 from .privacy import safeurl
 from .service import Service, image_data
 
 UI = Path(__file__).with_name("ui")
 DESKTOP_ID = "org.recall3.Desktop"
+# Never include an arbitrary renderer-supplied string in the diagnostic log.
+LOGGED_OPERATIONS = frozenset(
+    "start stop unlock lock config restore testConnection list detail reindex "
+    "answer prepare export delete insights timeline voice save recover deep status".split()
+)
 
 
 def recording_icon(logo):
@@ -49,6 +56,8 @@ class Local(QWebEnginePage):
         return url.toLocalFile() == str(UI / "index.html")
 
     def javaScriptConsoleMessage(self, level, msg, line, source):
+        if level == QWebEnginePage.JavaScriptConsoleMessageLevel.ErrorMessageLevel:
+            log.error("renderer JavaScript error line=%d", line)
         if "--demo" in sys.argv:
             print("renderer", line, msg, file=sys.stderr)
 
@@ -69,19 +78,41 @@ class Bridge(QObject):
     @Slot(str, str, str)
     def call(self, id, op, raw):
         a = json.loads(raw)
-        if op in ("copy", "copyImage", "open", "hide", "quit", "editImage", "mail"):
+        if op in (
+            "copy",
+            "copyImage",
+            "open",
+            "hide",
+            "quit",
+            "editImage",
+            "mail",
+            "logs",
+        ):
             self.native.emit(op, a)
             self.result.emit(id, "{}")
             return
 
         def task():
+            stage = op if op in LOGGED_OPERATIONS else "operation"
+            started = time.monotonic()
+            if stage not in ("status", "operation"):
+                log.debug("begin %s", stage)
             try:
                 out = dict(data=self.service.perform(op, a))
             except Exception as e:
+                failure(stage, e)
                 out = dict(error=str(e)[:220] or type(e).__name__)
             self.result.emit(id, json.dumps(out))
+            elapsed = time.monotonic() - started
+            if stage not in ("status", "operation") or elapsed > 2:
+                log.debug("end %s elapsed=%.3fs", stage, elapsed)
 
-        self.pool.submit(task)
+        # ThreadPoolExecutor stores uncaught exceptions instead of invoking excepthook.
+        def finished(future):
+            if not future.cancelled() and (exc := future.exception()):
+                failure("UI bridge", exc)
+
+        self.pool.submit(task).add_done_callback(finished)
 
 
 class Window(QMainWindow):
@@ -98,6 +129,12 @@ class Window(QMainWindow):
         self.setCentralWidget(self.view)
         self.profile = QWebEngineProfile(self.view)
         self.page = Local(self.profile, self.view)
+        self.page.renderProcessTerminated.connect(
+            lambda status, code: log.error(
+                "renderer exited %s code=%d", status.name, code
+            )
+        )
+        self.page.loadFinished.connect(lambda ok: log.info("UI loaded=%s", ok))
         self.view.setPage(self.page)
         self.page.setBackgroundColor(QColor("#0f1017"))
         for attr in (
@@ -146,6 +183,7 @@ class Window(QMainWindow):
         self.timer.start(1100)
         self.check = None
         self.last_tick = time.clock_gettime(time.CLOCK_BOOTTIME)
+        self.last_health = self.last_tick
         if not demo:
             self.s.broker.start()
 
@@ -153,11 +191,22 @@ class Window(QMainWindow):
         now = time.clock_gettime(time.CLOCK_BOOTTIME)
         elapsed = now - self.last_tick
         self.last_tick = now
+        if now - self.last_health >= 300:
+            self.last_health = now
+            cap = self.s.cap
+            log.debug(
+                "desktop alive capture=%s queued=%d peak_rss_kib=%d",
+                bool(cap and cap.alive),
+                self.s.jobs.qsize(),
+                resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+            )
         if self.s.db and not self.s.demo:
             if elapsed > 12:
+                log.warning("locking after %.1fs gap in desktop timer", elapsed)
                 self.s.lock()
                 return
             if self.check and self.check.done() and self.check.result():
+                log.info("locking after session lock check")
                 self.s.lock()
                 self.check = None
             if self.check is None or self.check.done():
@@ -166,7 +215,8 @@ class Window(QMainWindow):
                 self.s.resume = 0
                 try:
                     self.s.start()
-                except Exception:
+                except Exception as exc:
+                    failure("automatic resume", exc)
                     self.s.state = "Resume manually"
         self.update_tray()
 
@@ -195,6 +245,12 @@ class Window(QMainWindow):
         self.activateWindow()
 
     def action(self, k, a):
+        if k == "logs":
+            if not QDesktopServices.openUrl(
+                QUrl.fromLocalFile(str(diagnostics.DIRECTORY.absolute()))
+            ):
+                log.warning("could not open diagnostics folder")
+            return
         if k == "copy":
             QApplication.clipboard().setText(a["text"])
             return
@@ -263,6 +319,8 @@ def main():
             if not background:
                 request(dict(op="show"))
             return
+    diagnostics.start(demo)
+    log.info("initializing Qt %s background=%s", qVersion(), background)
     app = QApplication(sys.argv)
     app.setApplicationName("recall3")
     app.setApplicationDisplayName("Recall³")
@@ -279,11 +337,14 @@ def main():
             app.quit()
 
         QTimer.singleShot(3200, save)
-    app.exec()
+    log.info("desktop ready")
+    code = app.exec()
+    log.info("event loop exited code=%d", code)
     if w.s.db:
         w.s.lock()
     w.bridge.pool.shutdown(False, cancel_futures=True)
     w.page.deleteLater()
+    log.info("desktop shutdown complete")
 
 
 if __name__ == "__main__":

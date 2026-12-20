@@ -19,6 +19,7 @@ gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst
 from PIL import Image
 
+from .diagnostics import failure, log
 from .privacy import eligible, inspect, matches, source_limits
 from .store import capture_all
 
@@ -32,9 +33,17 @@ def token():
     return "r" + uuid.uuid4().hex
 
 
+def private_bus(**kwargs):
+    bus = dbus.SessionBus(private=True, **kwargs)
+    # Qt can dispatch the queued Disconnected signal after capture teardown.
+    # libdbus would otherwise call _exit(1), even for our own close().
+    bus.set_exit_on_disconnect(False)
+    return bus
+
+
 def locked():
     try:
-        bus = dbus.SessionBus(private=True)
+        bus = private_bus()
         try:
             return bool(
                 bus.call_blocking(
@@ -125,6 +134,18 @@ class Capture:
 
     def report(self, msg):
         if msg != self.state:
+            if msg in (
+                "Recording",
+                "Activity only",
+                "Waiting for first frame",
+                "Waiting for eligible screen",
+                "Waiting for activity",
+                "Idle",
+                "Permission cancelled",
+                "Permission revoked",
+                "Locked",
+            ):
+                log.debug("capture state=%s", msg)
             self.state = msg
             self.notify("state", msg)
             if not self.once and msg in (
@@ -152,12 +173,20 @@ class Capture:
         # the pipelines to NULL. Only external callers can wait for that.
         if wait and self.thread and self.thread is not threading.current_thread():
             self.thread.join(timeout=5)
+            if self.thread.is_alive():
+                log.warning("capture thread still running after 5s")
 
     def fail(self, msg):
         self.report(msg)
         self.stop()
 
+    def disconnected(self, bus):
+        if self.alive:
+            log.error("session bus disconnected during capture")
+            self.fail("Session bus disconnected")
+
     def start(self):
+        log.info("capture starting display=%s once=%s", self.whole_display, self.once)
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
@@ -165,9 +194,8 @@ class Capture:
         try:
             Gst.init(None)
             self.loop = GLib.MainLoop()
-            self.bus = dbus.SessionBus(
-                private=True, mainloop=dbus.mainloop.glib.DBusGMainLoop()
-            )
+            self.bus = private_bus(mainloop=dbus.mainloop.glib.DBusGMainLoop())
+            self.bus.call_on_disconnection(self.disconnected)
             self.kwin_owner = self.bus.get_name_owner("org.kde.KWin")
             self.receiver = Context(self)
             if self.cfg["atspi"] and self.cfg["events"] and not self.once:
@@ -202,10 +230,12 @@ class Capture:
             if self.alive:
                 self.loop.run()
         except Exception as e:
+            failure("capture setup", e)
             self.report(
                 "Capture unavailable · " + type(e).__name__ + " " + str(e)[:160]
             )
         finally:
+            log.info("capture teardown streams=%d", len(self.pipes))
             self.alive = False
             self.ocr_cache.clear()
             if self.helper:
@@ -218,12 +248,12 @@ class Capture:
                     self.bus.get_object(PORTAL, self.session).Close(
                         dbus_interface="org.freedesktop.portal.Session"
                     )
-            except Exception:
-                pass
+            except Exception as exc:
+                failure("portal close", exc)
             try:
                 scripting.unloadScript(self.script)
-            except Exception:
-                pass
+            except Exception as exc:
+                failure("KWin script unload", exc)
             if self.bus:
                 self.bus.close()
             self.context = {}
@@ -233,8 +263,10 @@ class Capture:
             while not self.queue.empty():
                 self.queue.get_nowait()
             self.notify("stopped", self.state)
+            log.info("capture stopped")
 
     def request(self, method, args, opts, callback):
+        log.debug("portal request %s", method)
         t = token()
         opts["handle_token"] = t
         path = (
@@ -254,6 +286,7 @@ class Capture:
             try:
                 callback(data)
             except Exception as e:
+                failure("portal response", e)
                 self.fail("Portal failed · " + str(e)[:140])
 
         match = self.bus.add_signal_receiver(
@@ -293,6 +326,7 @@ class Capture:
         )
 
     def open(self, data):
+        log.info("portal streams=%d", len(data["streams"]))
         if not data["streams"]:
             raise ValueError("No capture source selected")
         if self.whole_display and any(
@@ -353,6 +387,12 @@ class Capture:
         for p in self.pipes:
             msg = p.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
             if msg:
+                if msg.type == Gst.MessageType.EOS:
+                    log.warning("GStreamer end of stream")
+                else:
+                    log.error(
+                        "GStreamer stream failure code=%d", msg.parse_error()[0].code
+                    )
                 self.fail(
                     "Stream ended"
                     if msg.type == Gst.MessageType.EOS
@@ -478,7 +518,8 @@ class Capture:
             self.queue.put_nowait((mon, dict(meta, ts=now), pixels(sample), generation))
         except (ValueError, queue.Full):
             self.pending.discard(mon)
-        except Exception:
+        except Exception as exc:
+            failure("stream conversion", exc)
             self.fail("Stream conversion failed")
         return Gst.FlowReturn.OK
 
@@ -572,6 +613,7 @@ class Capture:
             except ValueError as e:
                 self.report(str(e))
             except Exception as e:
+                failure("capture indexing", e)
                 self.fail("Indexing stopped · " + type(e).__name__)
             finally:
                 self.pending.discard(mon)

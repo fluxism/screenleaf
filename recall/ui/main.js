@@ -1042,13 +1042,14 @@ function settings(extra = "") {
       .join(
         "",
       )}</div><div class="setting">${helpLabel("zones", "Blackout zones · x,y,width,height in percent, one per line")}<textarea id="zones" placeholder="0,0,100,8">${e(c.zones)}</textarea></div><small>QR originals require a separate passphrase at start. Unrecognized QR codes and sensitive text can escape detection.</small></div>
-<div class="panel stack"><h2>Archive</h2>${field("autoExport", cfgFields.autoExport, c.autoExport)}<small>The hourly copy replaces that file while indexing new moments. The archive passphrase is required to restore it. Protected originals are omitted.</small><div class="row wrap">${btn("export", "download", "Export backup")}${btn("reindex", "refresh-cw", "Rebuild missing vectors")}${btn("quit", "x", "Quit Recall³")}</div></div>
+<div class="panel stack"><h2>Archive</h2>${field("autoExport", cfgFields.autoExport, c.autoExport)}<small>The hourly copy replaces that file while indexing new moments. The archive passphrase is required to restore it. Protected originals are omitted.</small><div class="row wrap">${btn("export", "download", "Export backup")}${btn("reindex", "refresh-cw", "Rebuild missing vectors")}${btn("logs", "folder-kanban", "Open debug logs")}${btn("quit", "x", "Quit Recall³")}</div></div>
 <div class="panel stack">${S.demo ? "Sample settings are temporary." : field("auth", "Confirm archive passphrase", "", "password")}${btn("saveConfig", "check", "Save settings", "primary")}</div></div>`;
   bindHelp({
     testConnection: "Check whether your key can list models at this address. This uses one cloud request and sends no history. Individual models may require additional access.",
     browserHelp: "Connect a browser extension so Recall³ can check active tab titles and addresses against your source rules.",
     export: "Save an encrypted copy of your history to a file you choose. You need your archive passphrase to restore it. Settings, provider keys and protected QR originals are excluded.",
     reindex: "Fill in missing local search data so you can find similar text and images in older moments. Requires the local search models. Nothing is uploaded.",
+    logs: "Open the local folder with app events and crash reports. These files are outside the encrypted archive. Review them before sharing.",
     quit: "Stop recording, lock the archive and close the tray app. Unsaved changes will be lost.",
     saveConfig: "Apply your changes, pause recording and revoke agent access. Shorter retention or a smaller disk budget can delete older moments immediately.",
   });
@@ -1224,6 +1225,7 @@ actions.erase = async () => {
 };
 actions.panic = () => call("panic");
 actions.lock = () => call("lock");
+actions.logs = () => call("logs");
 actions.quit = () => call("quit");
 actions.hide = () => call("hide");
 actions.browserHelp = () =>

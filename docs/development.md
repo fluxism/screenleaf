@@ -1,0 +1,56 @@
+# Developing Recall³
+
+[Overview](../README.md) · [User guide](guide.md) · [Original proposal](../PLAN.md)
+
+Run commands from the repository root after completing [setup](guide.md#install). The proposal includes research ideas beyond the current release.
+
+## Internals
+
+| Area | Source |
+|---|---|
+| Qt 6 / PySide6 shell, tray and bundled WebEngine UI | [app.py](../recall/app.py), [ui](../recall/ui), [service.py](../recall/service.py) |
+| Portal, PipeWire/GStreamer, KWin, AT-SPI | [capture.py](../recall/capture.py), [context.js](../recall/context.js), [activity.py](../recall/activity.py) |
+| Source eligibility, Tesseract TSV, local screening | [privacy.py](../recall/privacy.py) |
+| SQLCipher, tile deduplication and expiry | [store.py](../recall/store.py) |
+| FTS5, trigram candidates, per-word fuzzy ranking, ONNX and time parsing | [search.py](../recall/search.py) |
+| Outbound review and stateless provider subprocess | [intelligence.py](../recall/intelligence.py), [provider.py](../recall/provider.py) |
+| Desktop logging and fatal signal reports | [diagnostics.py](../recall/diagnostics.py) |
+| Scoped Unix socket and MCP stdio | [broker.py](../recall/broker.py), [mcp.py](../recall/mcp.py) |
+
+The UI runs local assets with an off-the-record profile and a restricted web channel. There is no HTTP dashboard. Capture and OCR use worker threads and subprocesses. Cloud requests go through a separate provider program. There is no OS-enforced network sandbox. The reference designs are [Microsoft Recall](https://support.microsoft.com/en-us/windows/ai/ai-features/retrace-your-steps-with-recall), [Computer History](https://learn.chatgpt.com/docs/customization/computer-history), [XDG ScreenCast](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html), [KWin scripting](https://develop.kde.org/docs/plasma/kwin/api/) and [OpenAI Responses](https://developers.openai.com/api/docs/quickstart).
+
+## Validation
+
+Install python-pytest for the suite, plus xorg-server-xvfb and xorg-xauth for the GUI smoke test. The isolated KDE integration scripts also require KWin, at-spi2-core, DBus, PipeWire and WirePlumber. These scripts set up private temporary homes and virtual outputs. **Only use the portal test on these disposable synthetic sessions.** It interacts with its own test picker through accessibility. It substitutes the lock check because the nested test desktop has no lock provider.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q
+xvfb-run -a .venv/bin/python scripts/gui-test.py
+bash scripts/virtual-test.sh
+bash scripts/portal-test.sh
+MULTI=yes bash scripts/portal-test.sh
+.venv/bin/python scripts/benchmark.py
+```
+
+The portal test saves settings during capture and processes pending disconnect events to check that the application stays open. The diagnostics tests check file permissions, rotation and exception handling. See [Diagnosing a crash](guide.md#diagnosing-a-crash) for log locations.
+
+Local checks covered encryption, reconstruction, deletion, private source suppression, QR masking and protected backup omission, OCR, text retrieval, date filters, workflows, AI citation rejection and a real stdio MCP handshake with revocation. GUI checks exercised navigation, inspection, QR filtering, comparison, a day brief and lock. Virtual KWin tests exercised activity-only, one window and two displays. Separate live OpenAI smoke tests used invented material for text answers, image OCR and embeddings. The automated tests require no cloud account.
+
+### Synthetic measurements
+
+On a Ryzen AI Max+ 395, 32 generated 1120×650 frames produced the following compressed image payloads. These exclude database overhead, thumbnails, text and vectors.
+
+| Scenario | 128 px tiles | 256 px tiles | 512 px tiles | Full WebP | Lossless RGB H.264, GOP 8 |
+|---|---:|---:|---:|---:|---:|
+| Small edits | 54 KiB | 78 KiB | 176 KiB | 511 KiB | 259 KiB |
+| Scroll | 466 KiB | 503 KiB | 474 KiB | 476 KiB | 449 KiB |
+
+The build keeps a 256 px grid for direct seeks and deletion with fewer references than the 128 px grid. The video path is benchmark-only. Measure the actual archive size on your displays before setting retention.
+
+In a small retrieval experiment with one simulated OCR error in roughly a third of examples, the original combined ranker returned the right item in the top five 85/100 times. Scoring each word separately improved this to 100/100 on the same corpus. An alternate corpus with changed names and typo locations scored 98/100 hybrid and 100/100 lexical. Warm p95 engine times on the alternate set were 4.12 ms hybrid, 0.82 ms lexical and 1.78 ms to reconstruct a frame. These small synthetic tests cannot predict everyday recall, full desktop latency, battery use or 30-day storage.
+
+## License and contributions
+
+[GPL-3.0-or-later](../LICENSE). Bundled [Lucide icons](../recall/ui/LUCIDE-LICENSE) have their own license. Optional models are fetched separately from [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2), [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32), [Vosk](https://alphacephei.com/vosk/models) and [Tesseract](https://github.com/tesseract-ocr/tessdata_fast). Review the corresponding licenses before redistribution.
+
+Use invented data in issues, screenshots and tests. Include your Plasma, portal and package versions and a minimal reproduction. Report sensitive issues privately to the repository owner. Never attach a real archive, private screenshot, API key, restore token or passphrase.
