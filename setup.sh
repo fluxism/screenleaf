@@ -27,8 +27,8 @@ for flag in "$@"; do
 [Desktop Entry]
 Type=Application
 Name=Recall³
-GenericName=Desktop History
-Keywords=Recall;Recall3;History;Screenshots;OCR;Timeline;
+GenericName=Recall 3 Desktop History
+Keywords=Recall;Recall3;Recall 3;History;Screenshots;OCR;Timeline;
 Comment=Search past screens and activities
 Exec="$app"
 Icon=org.recall3.Desktop
