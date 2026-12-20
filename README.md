@@ -44,10 +44,12 @@ For an Arch package built from this checkout, run `(cd packaging && makepkg -s)`
 ![Setup and privacy slider](docs/setup.webp)
 
 1. Choose a profile. Use a strong, unique archive passphrase and store it safely. **There is no recovery key.**
-2. Review Settings and select sources you trust. Configure browser support before including web pages. Choose screens, activity, or both. Save settings with your archive passphrase.
-3. Press **Start** and approve the KDE picker. The app hides its viewer while capture begins. KDE controls what is shared. Capture can be paused in the tray. Closing the window normally leaves the tray running. Use Quit to exit.
-4. Open Home via the tray. The history window itself suppresses capture when detected. Ctrl+K focuses search. Use the arrow keys in the inspector and hover above a timeline bar to preview a moment.
-5. Use **Privacy** to inspect skipped-source categories, indexing backlog, request counts and storage. A stopped, unverified or blocked stream creates gaps.
+2. Review **Settings → Collection**. **Capture all** is the default for screen history, including existing archives without a saved preference. Turn it off to use filtered capture or pick individual windows. High privacy always requires a single filtered window.
+3. Press **Start** and select every display you want to record in KDE. Recall³ samples each approved display at your configured interval. Unchanged images extend the previous moment, including during idle time. Pause from the tray. Locking the archive or the desktop stops capture.
+4. Open Home via the tray. Ctrl+K focuses search. Use the arrow keys in the inspector and hover above a timeline bar to preview a moment.
+5. Use **Privacy** to inspect skipped-source categories, indexing backlog, request counts and storage.
+
+**Capture all can save sensitive pixels**, including private browser windows, password prompts and the Recall³ viewer. Detected sensitive or unverified frames are marked local-only for cloud processing. Sensitive OCR lines are omitted from the text index, but the pixels remain visible in the encrypted archive. Blackout zones and QR masking still apply. Exports and separately authorized agents can include archived material. Use source exclusions or pause before displaying secrets. Filtered capture skips detected sensitive frames, the viewer and unverified browsers.
 
 ### Privacy slider
 
@@ -112,6 +114,8 @@ Use the image button or drop a reference picture to search locally with CLIP. Wi
 
 Cloud processing is opt-in. Use Settings to choose an HTTPS endpoint, model names, request limit and upload interval. Store your own key through the desktop Secret Service, such as KWallet's compatible service. At the default OpenAI endpoint, an inherited `OPENAI_API_KEY` takes precedence. A shell environment variable might not reach an app launched from Plasma. Never put keys in this repository, the launcher, screenshots or agent configuration.
 
+Use **Test connection** beside the API key to request the model list from the displayed endpoint. A typed key is tested before saving. Leave the field blank to use the configured key for that endpoint. This counts toward the saved daily request limit. The test sends no archive content and does not save settings. Success confirms access to the model list. Access to individual models or generation may differ.
+
 | Backend | Configuration |
 |---|---|
 | OpenAI | Default `https://api.openai.com/v1`. Responses API with `store:false`. GPT-6.3 Astra for text answers and GPT-5.4 mini for vision by default. Override either in Settings. |
@@ -139,6 +143,8 @@ The [companion skill](skills/recall-history/SKILL.md) teaches agents to find evi
 ```
 
 1. Open **Agents** in an unlocked personal archive. Choose a project, time window, grant lifetime and whether masked screenshots can be returned. Confirm with the archive passphrase.
+   - Set **History window** to **0 hours** for all retained history up to the grant time. The default is 24 hours.
+   - Set **Access lifetime** to **0 minutes** for no automatic expiry. The default is 15 minutes. You can use either zero independently or both together.
 2. The **first MCP process to query** claims that grant. Start with the intended client. Results exclude moments created after the grant. This scopes a server process, not every chat multiplexed by that process.
 3. Try `Use $recall-history to find Tuesday’s last build failure and cite the first later success.`
 4. Revoke in Agents or lock the archive. A new session needs a new grant.
@@ -155,13 +161,15 @@ MCP uses a user-only Unix socket. It receives no database password. Captured tex
 
 ## Browser and activity integration
 
-The optional browser companion helps match a visible tab to its URL. Browser windows without a current matching signal block collection when recognized. The extension requests tab metadata and native messaging. Review the small source under `browser/` before installing.
+**Capture all** can record a display without a companion. The companion adds page addresses for search and source rules. **Unverified browser** blocks filtered capture and any session that needs the missing address to enforce an inclusion, exclusion or activity-only rule. For display capture, minimize unverified browser windows. Window capture checks hidden windows too. The session resumes automatically when the checks pass.
+
+To verify ordinary webpages, click the warning or open **Settings → Browser setup**, select your browser and register its local bridge. Then load the companion as directed. The extension requests tab metadata and native messaging. Review the source under `browser/` before installing. You can also register the bridge from the project directory.
 
 **Firefox** · Run `./scripts/browser-host.py firefox`. In about:debugging, load `browser/firefox/manifest.json` as a temporary add-on. Development installs may need reloading at restart. A permanent release requires signing.
 
-**Chromium, Chrome or Brave** · Load the `browser/chromium` folder as an unpacked extension. Copy its assigned extension ID and run `./scripts/browser-host.py chromium EXTENSION_ID`, substituting `chrome` or `brave` when relevant. Reload the extension. Use a normal profile, leave private access disabled and test with a harmless page.
+**Chromium, Chrome or Brave** · Run `./scripts/browser-host.py chrome`, substituting `chromium` or `brave` as needed. Open `chrome://extensions`, enable **Developer mode** and choose **Load unpacked**. Select the exact `browser/chromium` folder printed by the script. If the displayed extension ID differs, run `./scripts/browser-host.py chrome EXTENSION_ID` with the assigned ID and reload the extension. Leave private access disabled. Switch every visible window away from settings, new tabs and private pages to fully loaded, ordinary webpages with distinct titles.
 
-While capture is active the extension reports ordinary active tabs in each window. It strips URL queries, fragments and credentials. The desktop matches titles and discards stale or ambiguous signals. This can overblock when the browser decorates a title, or miss embedded private content. Use domain exclusions and avoid displaying sensitive sites while recording.
+While capture is active the extension reports ordinary active tabs in each window. It strips URL queries and fragments and skips URLs with credentials. Screenshots and OCR can still include the full visible address. The desktop matches titles and discards stale or ambiguous signals. This can overblock when the browser decorates a title, or miss embedded private content. Use domain exclusions and avoid displaying sensitive sites while recording.
 
 Activity-only mode uses window transitions without opening a screen stream. Optional AT-SPI support records button and selection categories where available. It reads neither typed characters nor control values. Category support varies by application. No separate raw key or interaction log exists. Indexed activity moments follow the archive retention policy.
 
@@ -170,7 +178,7 @@ Activity-only mode uses window transitions without opening a screen stream. Opti
 - SQLCipher stores screenshots as lossless WebP tiles, plus metadata, thumbnails, recognized text and boxes, vectors, editable notes and usage counters. A date and keyed hash identify each unique tile. Each frame references a complete grid. Unchanged frames extend an interval. A single-frame lookup needs no replay. Large images reuse clean OCR bands with overlap.
 - The archive defaults to `~/.local/share/recall3/history.db`. Override the directory with `RECALL_HOME` before launch. Models live in `~/.local/share/recall3/models` or `RECALL_MODELS`. Session IPC uses `$XDG_RUNTIME_DIR/recall3.sock`. Provider secrets are outside the archive.
 - Lock closes the database, discards the viewer, stops capture and revokes grants. The app polls the screen lock and stops on unavailable lock status. It can miss very short transitions. Encryption protects the closed database. It does not protect an unlocked session against malware, privileged processes, swap, clipboard managers, screenshots of the viewer, external editors or already distributed copies.
-- The recorder evaluates KWin context, browser hints, manual masks, OCR and QR regions before persistence. Uncertain sources suppress frames. Blackout coordinates are percentages of each stream, one `x,y,width,height` per line. For example, `0,0,100,8` blacks out the top eight percent. Masks are irreversible.
+- The recorder evaluates KWin context, browser hints, manual masks, OCR and QR regions before persistence. If Recall³ cannot verify an explicit capture restriction, it skips the frame. Blackout coordinates are percentages of each stream, one `x,y,width,height` per line. For example, `0,0,100,8` blacks out the top eight percent. Masks are irreversible.
 - Source rules use comma-separated case-insensitive substrings. **Only include** applies to every considered window. **Never capture** overrides inclusion. **Activity only** suppresses images when a matching source is present. **Never upload** blocks background and interactive cloud processing of matching evidence. Rules affect future collection. Delete old history separately. Text you manually type into an AI prompt is part of that prompt.
 - QR detection uses locations without requesting decoded content. Detected QR areas are blacked out in the normal archive. A trusted app rule, a separately unlocked vault, window capture and one unambiguous window are required to retain a recoverable original. The original is encrypted again with an Argon2id-derived SecretBox key and expires separately. Protected originals are excluded from ordinary exports, MCP and cloud calls. The vault preserves another copy of a potentially active credential. **Detection is fallible. An undetected code can be captured like ordinary pixels.**
 - Use **Privacy** to delete individual moments, selected frames, dates, apps, URLs, projects or the entire history. The inspector can forget the recent session for an app. Expiration and deletion remove index rows and unreferenced tiles. Surviving frames can still contain the same material. Deleting a record cannot undo exports, provider calls or copies in other programs. This is logical deletion, without a guarantee of forensic erasure.

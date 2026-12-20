@@ -44,6 +44,7 @@ DEFAULT = dict(
     autoExport="",
     language="eng",
     screens=True,
+    captureAll=True,
     events=True,
     restore=False,
     costs="0,0",
@@ -51,6 +52,10 @@ DEFAULT = dict(
     fullPause=False,
     showHome=True,
 )
+
+
+def capture_all(cfg):
+    return cfg["captureAll"] and cfg["screens"] and cfg["level"] != 0
 
 
 def binary(im, fmt="WEBP", **opts):

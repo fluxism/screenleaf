@@ -19,7 +19,16 @@ from PIL import Image, ImageChops
 
 from .broker import Broker
 from .capture import Capture, locked
-from .intelligence import answer, b64, caption, deep, index_semantic, prepare, savekey
+from .intelligence import (
+    answer,
+    b64,
+    caption,
+    deep,
+    index_semantic,
+    prepare,
+    savekey,
+    test_connection,
+)
 from .privacy import safeurl
 from .search import (
     brief,
@@ -32,7 +41,7 @@ from .search import (
     search,
     workflows,
 )
-from .store import DEFAULT, ROOT, Store, binary, thumbnail, vault_key
+from .store import DEFAULT, ROOT, Store, binary, capture_all, thumbnail, vault_key
 
 
 def uri(data, fmt="webp"):
@@ -155,17 +164,25 @@ class Service:
 
     def status(self):
         d = self.db
+        cap = self.cap
+        grant = self.broker.grant
         info = dict(
             exists=self.path.exists(),
             demo=self.demo,
             unlocked=bool(d),
-            capturing=bool(self.cap and self.cap.alive),
+            capturing=bool(cap and cap.alive),
+            captureAll=capture_all(d.settings) if d else False,
+            windowStream=bool(cap and cap.window_stream),
+            browserConnected=bool(
+                cap and cap.alive and time.time() - cap.last_browser_report < 2
+            ),
             state=self.state,
             modelReady=models_ready(),
             config=d.settings if d else DEFAULT,
             backlog=self.jobs.qsize(),
             error=self.last_error,
-            grant=self.broker.grant and self.broker.grant["expires"],
+            grant=grant and grant["expires"],
+            grantAllHistory=bool(grant and grant["since"] == 0),
             resume=self.resume,
             envKey=bool(os.getenv("OPENAI_API_KEY")),
         )
@@ -184,12 +201,15 @@ class Service:
 
     def command(self, op, p):
         if op == "browser":
-            if self.cap and self.cap.alive:
-                self.cap.browsers[str(p["client"])[:50]] = [
-                    dict(title=w["title"][:500], url=safeurl(w["url"]), ts=time.time())
+            cap = self.cap
+            if cap and cap.alive:
+                now = time.time()
+                cap.browsers[str(p["client"])[:50]] = [
+                    dict(title=w["title"][:500], url=safeurl(w["url"]), ts=now)
                     for w in p["windows"][:30]
                     if not w.get("private")
                 ]
+                cap.last_browser_report = now
         elif op == "event":
             if (
                 self.cap
@@ -216,8 +236,9 @@ class Service:
         self.epoch += 1
         self.packs.clear()
         if self.cap:
-            self.cap.stop()
+            cap = self.cap
             self.cap = None
+            cap.stop(wait=True)
         self.state = "Paused"
         self.qrkey = None
         self.emit("refresh", None)
@@ -266,7 +287,11 @@ class Service:
             raise ValueError("Session is locked or lock status unavailable")
         if not once and not (self.db.settings["screens"] or self.db.settings["events"]):
             raise ValueError("Enable screens or activity")
-        if not once and self.db.settings["qrTrust"]:
+        if (
+            not once
+            and not capture_all(self.db.settings)
+            and self.db.settings["qrTrust"]
+        ):
             if len(passphrase) < 10 or passphrase.encode().hex() == self.db.key:
                 raise ValueError("Choose a separate vault passphrase of 10+ characters")
             from nacl.secret import SecretBox
@@ -355,6 +380,27 @@ class Service:
             return self.lock()
         if op == "policy":
             return policy()
+        if op == "testConnection":
+            if self.demo:
+                raise ValueError("Exit the demo to test a provider connection.")
+            if policy().get("disableCloud"):
+                raise ValueError("Cloud requests are disabled by your administrator.")
+            return test_connection(
+                db, a.get("endpoint", db.settings["endpoint"]), a.get("key", "")
+            )
+        if op == "browserHost":
+            browser = a["browser"]
+            if self.demo or browser not in ("chrome", "chromium", "brave", "firefox"):
+                raise ValueError("Choose a supported browser in your personal archive")
+            root = Path(__file__).resolve().parents[1]
+            subprocess.run(
+                [root / "scripts/browser-host.py", browser],
+                check=True,
+                capture_output=True,
+                timeout=10,
+            )
+            extension = "firefox/manifest.json" if browser == "firefox" else "chromium"
+            return str(root / "browser" / extension)
         if op == "start":
             return self.start(a.get("once", False), a.get("passphrase", ""))
         if op == "stop":

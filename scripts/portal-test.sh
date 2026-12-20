@@ -27,7 +27,7 @@ import subprocess
 assert os.environ["WAYLAND_DISPLAY"]=="r3-test" and os.environ["HOME"].startswith("/tmp/")
 capture.locked=lambda:False
 store=Store(Path.home()/'a.db','synthetic demo',True)
-store.configure({'screens':True,'interval':2})
+store.configure({'screens':True,'interval':2,'captureAll':bool(os.getenv("MULTI"))})
 cap=capture.Capture(store,print)
 initial=cap.open
 def showprops(data):
@@ -54,7 +54,8 @@ for n in (["Virtual-0","Virtual-1","Share"] if os.getenv("MULTI") else ["Synthet
  time.sleep(.45)
 time.sleep(6)
 print(cap.context,cap.state,store.rows('select app,title,text from moments'))
-cap.stop();p.terminate()
+cap.stop(wait=True);p.terminate()
+assert not cap.thread.is_alive()
 assert store.rows("select app from moments where text like '%Synthetic%'") and not cap.context
 PY
 EOS

@@ -164,6 +164,11 @@ kbd {
   color: #ff929d;
   border: 1px solid #85334866;
 }
+.warning {
+  color: #f4c395;
+  background: #f4c3950c;
+  border: 1px solid #f4c39540;
+}
 .mini {
   padding: 6px 9px;
   font-size: 12px;
@@ -474,6 +479,14 @@ header {
   text-align: center;
   padding: 62px 25px;
 }
+.empty p {
+  max-width: 60ch;
+  margin-inline: auto;
+}
+.empty > .row {
+  justify-content: center;
+  margin-top: 24px;
+}
 .empty > svg {
   width: 44px;
   height: 44px;
@@ -555,12 +568,55 @@ textarea {
   resize: vertical;
   min-height: 85px;
 }
-label {
+label,
+.setting {
   display: flex;
   flex-direction: column;
   color: #c7ccdc;
   gap: 7px;
   font-size: 13px;
+}
+.help-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+}
+.help-button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+  border-radius: 50%;
+}
+.help-button svg {
+  width: 15px;
+  height: 15px;
+}
+.help-button:hover,
+.help-button:focus-visible,
+.help-button:has(+ :popover-open) {
+  color: #c9baff;
+  background: #aa87ff22;
+}
+.setting-tip {
+  position: fixed;
+  inset: auto;
+  bottom: anchor(top);
+  left: clamp(12px, anchor(center) - 164px, 100vw - 340px);
+  position-try-fallbacks: flip-block;
+  position-visibility: anchors-visible;
+  margin: 0;
+  width: 328px;
+  padding: 11px 14px;
+  border: 1px solid #62567f;
+  border-radius: 11px;
+  background: #272538;
+  color: var(--ink);
+  box-shadow: 0 8px 26px #0007;
+  font: 13px/1.55 Inter, "Noto Sans", sans-serif;
 }
 input[type="checkbox"],
 input[type="range"] {
@@ -583,6 +639,13 @@ input[type="range"] {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 17px;
+}
+.connection {
+  align-self: end;
+  flex-wrap: wrap;
+}
+.connection small {
+  flex: 1 1 140px;
 }
 .padded {
   margin: 22px 0;

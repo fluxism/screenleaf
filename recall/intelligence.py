@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .privacy import SECRET, matches
 from .search import brief, midnight, parse, search, stamp
@@ -61,6 +62,78 @@ def allowed(r, cfg):
     )
 
 
+def reserve_request(db, cfg, task, size):
+    with gate:
+        since = midnight(date.today())
+        count = db.rows(
+            "select count(*) n from audit where kind like 'sent:%' and ts>=?", [since]
+        )[0]["n"]
+        if count >= cfg["daily"]:
+            raise ValueError("Daily request limit reached")
+        if db.settings != cfg:
+            raise ValueError("Settings changed")
+        db.audit("sent:" + task, size)
+
+
+def provider_request(request, timeout=125):
+    p = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("provider.py"))],
+        input=json.dumps(request),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env={
+            k: v
+            for k, v in os.environ.items()
+            if k in ("PATH", "LANG", "HOME", "SSL_CERT_FILE")
+        },
+    )
+    if p.returncode:
+        raise ValueError("Provider worker failed")
+    result = json.loads(p.stdout)
+    if "error" in result:
+        raise ValueError(result["error"])
+    return result
+
+
+def test_connection(db, endpoint, entered_key):
+    cfg = db.settings
+    endpoint = endpoint.strip().rstrip("/")
+    url = urlsplit(endpoint)
+    if (
+        not endpoint.startswith("https://")
+        or not url.hostname
+        or url.username is not None
+        or url.query
+        or url.fragment
+    ):
+        raise ValueError(
+            "Enter an HTTPS API base URL without credentials, query or fragment."
+        )
+    token = entered_key.strip()
+    if not token:
+        try:
+            token = key(cfg | {"endpoint": endpoint})
+        except Exception:
+            raise ValueError(
+                "Enter an API key or unlock the saved key for this endpoint."
+            ) from None
+    if not token or not token.isprintable() or not token.isascii():
+        raise ValueError("Check the API key for invalid characters.")
+    reserve_request(db, cfg, "connection", 0)
+    try:
+        result = provider_request(
+            dict(check=True, endpoint=endpoint, key=token), timeout=15
+        )
+    except subprocess.TimeoutExpired:
+        raise ValueError(
+            "Connection timed out. Check the base URL and network."
+        ) from None
+    if result.get("connected") is not True:
+        raise ValueError("The provider did not return a model list.")
+    return "Connected · Model list available"
+
+
 def call(db, prompt, images=(), task="answer", confirmed=False):
     cfg = db.settings
     local = cfg["level"] < 2
@@ -93,36 +166,8 @@ def call(db, prompt, images=(), task="answer", confirmed=False):
     size = len(json.dumps(request))
     if not local:
         request["key"] = key(cfg)
-        with gate:
-            since = midnight(date.today())
-            if (
-                db.rows(
-                    "select count(*) n from audit where kind like 'sent:%' and ts>=?",
-                    [since],
-                )[0]["n"]
-                >= cfg["daily"]
-            ):
-                raise ValueError("Daily request limit reached")
-            if db.settings != cfg:
-                raise ValueError("Settings changed")
-            db.audit("sent:" + task, size)
-    p = subprocess.run(
-        [sys.executable, str(Path(__file__).with_name("provider.py"))],
-        input=json.dumps(request),
-        capture_output=True,
-        text=True,
-        timeout=125,
-        env={
-            k: v
-            for k, v in os.environ.items()
-            if k in ("PATH", "LANG", "HOME", "SSL_CERT_FILE")
-        },
-    )
-    if p.returncode:
-        raise ValueError("Provider worker failed")
-    result = json.loads(p.stdout)
-    if "error" in result:
-        raise ValueError(result["error"])
+        reserve_request(db, cfg, task, size)
+    result = provider_request(request)
     if not local:
         db.audit("usage:" + task, 0, result["input"], result["output"])
     return result["text"]

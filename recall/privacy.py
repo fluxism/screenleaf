@@ -1,4 +1,4 @@
-"""Fail closed on missing context. Content detection is a second, imperfect layer."""
+"""Source rules for filtered capture and local full-display history."""
 
 import os
 import re
@@ -15,7 +15,7 @@ from PIL import ImageDraw
 from .store import binary
 
 BANNED = re.compile(
-    r"keepass|bitwarden|1password|kwallet|password manager|authentication required|polkit|remmina|krdc|anydesk|teamviewer|rustdesk|private browsing|incognito|inprivate|pinentry|screen locker|sign.in request|notification|recall³|recall3",
+    r"keepass|bitwarden|1password|kwallet|password manager|authentication required|polkit|remmina|krdc|anydesk|teamviewer|rustdesk|private browsing|incognito|inprivate|pinentry|screen locker|sign.in request|notification",
     re.I,
 )
 BROWSER = re.compile(
@@ -42,18 +42,40 @@ def safeurl(url):
     return urlunsplit((p.scheme, p.netloc, p.path, "", ""))
 
 
-def eligible(context, cfg, browsers=()):
-    if not context or time.time() - context.get("ts", 0) > 2 or context.get("unsafe"):
+def source_limits(cfg):
+    return any(cfg[k] for k in ("allow", "exclude", "eventsOnly", "fullPause"))
+
+
+def eligible(context, cfg, browsers=(), *, whole_display=False):
+    # A missing window list must never defeat a user or administrator rule.
+    unrestricted = whole_display and not source_limits(cfg)
+    if not context or time.time() - context.get("ts", 0) > 2:
+        if unrestricted:
+            return dict(app="Screen", tags="local-only")
+        raise ValueError("Unverified workspace")
+    if context.get("unsafe") and not unrestricted:
         raise ValueError("Unverified workspace")
     active = None
-    local = False
+    local = bool(context.get("unsafe"))
     events_only = False
+    viewer = False
     for w in context.get("windows", []):
         if w.get("hidden") and not context.get("window_stream"):
             continue
+        # A project directory named "recall3" in a terminal is not the viewer.
+        if (
+            w["app"].casefold() in ("recall3", "org.recall3.desktop")
+            or w["title"] == "Recall³"
+        ):
+            viewer = True
+            if not whole_display:
+                continue
+            local = True
         label = w["app"] + " " + w["title"]
         if not w["app"] or BANNED.search(label) or SECRET.search(label):
-            raise ValueError("Sensitive window")
+            if not whole_display or (not w["app"] and not unrestricted):
+                raise ValueError("Sensitive window")
+            local = True
         if cfg["fullPause"] and w.get("full"):
             raise ValueError("Fullscreen")
         url = ""
@@ -70,10 +92,22 @@ def eligible(context, cfg, browsers=()):
                 and time.time() - b["ts"] < 2
             ]
             if len(candidates) != 1 or not (url := safeurl(candidates[0]["url"])):
-                raise ValueError("Unverified browser")
-        if SECRET.search(url):
-            raise ValueError("Sensitive window")
+                if (
+                    not whole_display
+                    or cfg["allow"]
+                    or cfg["exclude"]
+                    or cfg["eventsOnly"]
+                ):
+                    raise ValueError("Unverified browser")
+                local = True
+        # Apply source rules to the verified address even if we omit it
+        # from the stored metadata.
         label += " " + url
+        if SECRET.search(url):
+            if not whole_display:
+                raise ValueError("Sensitive window")
+            local = True
+            url = ""
         if matches(label, cfg["exclude"]) or (
             cfg["allow"] and not matches(label, cfg["allow"])
         ):
@@ -90,7 +124,11 @@ def eligible(context, cfg, browsers=()):
                 project=w["app"],
                 action=context.get("action", ""),
             )
+    if viewer and not whole_display:
+        raise ValueError("Recall³ visible")
     if not active:
+        if unrestricted:
+            return dict(app="Screen", tags="local-only")
         raise ValueError("No eligible focus")
     active["tags"] = " ".join(
         x for x, on in [("local-only", local), ("activity-only", events_only)] if on
@@ -159,7 +197,7 @@ def blocks(im, lang, cache):
     return output, updated
 
 
-def inspect(im, cfg, cache=None):
+def inspect(im, cfg, cache=None, *, whole_display=False):
     im = im.convert("RGB")
     draw = ImageDraw.Draw(im)
     tags = []
@@ -205,16 +243,19 @@ def inspect(im, cfg, cache=None):
         line = " ".join(w[4] for w in words)
         if SECRET.search(line):
             sensitive = True
-            tags.append("masked")
             continue
         boxes.extend(words)
         text.append(line)
     if sensitive:
-        # A value can be several lines away from its label.
-        raise ValueError("Sensitive text")
+        # A value can be several lines away from its label. Keep the entire
+        # frame away from providers, even when the matched OCR line is omitted.
+        if not whole_display:
+            raise ValueError("Sensitive text")
+        tags.append("local-only")
     if cache is not None:
         cache.clear()
-        cache.update(updated)
+        if not sensitive:
+            cache.update(updated)
     original = binary(im, lossless=True) if qr and cfg["qrTrust"] else None
     hue = cv2.cvtColor(np.asarray(screened.resize((80, 60))), cv2.COLOR_RGB2HSV)
     for name, l, h in [

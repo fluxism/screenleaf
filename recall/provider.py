@@ -12,6 +12,32 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def check_connection(client, endpoint, headers):
+    req = urllib.request.Request(endpoint + "/models", headers=headers)
+    try:
+        with client.open(req, timeout=10) as response:
+            result = json.loads(response.read(2_000_000))
+        if isinstance(result, dict) and isinstance(result.get("data"), list):
+            return {"connected": True}
+    except urllib.error.HTTPError as e:
+        reason = {
+            401: "Check your API key.",
+            403: "Check permission to list models.",
+            404: "Check the API base URL and support for /models.",
+            429: "Check your rate limit or quota.",
+        }.get(e.code, "Check the provider and API base URL.")
+        return {"error": f"HTTP {e.code} · {reason}"}
+    except TimeoutError:
+        return {"error": "Connection timed out. Check the base URL and network."}
+    except OSError:
+        return {
+            "error": "Could not reach the provider. Check the network and HTTPS address."
+        }
+    except ValueError:
+        pass
+    return {"error": "Expected a model list. Check the API base URL."}
+
+
 def run(p):
     endpoint = p["endpoint"].rstrip("/")
     local = p.get("local")
@@ -20,8 +46,15 @@ def run(p):
     elif not endpoint.startswith("https://"):
         raise ValueError("Cloud endpoints require HTTPS")
     headers = {"Content-Type": "application/json"}
-    if not local:
+    anthropic = urllib.parse.urlsplit(endpoint).hostname == "api.anthropic.com"
+    if anthropic:
+        headers["x-api-key"] = p["key"]
+        headers["anthropic-version"] = "2023-06-01"
+    elif not local:
         headers["Authorization"] = "Bearer " + p["key"]
+    client = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+    if p.get("check"):
+        return check_connection(client, endpoint, headers)
     text = p["prompt"]
     images = p.get("images", [])
     model = p["model"]
@@ -49,13 +82,8 @@ def run(p):
             store=False,
             max_output_tokens=3000,
         )
-    elif urllib.parse.urlsplit(endpoint).hostname == "api.anthropic.com":
+    elif anthropic:
         url = endpoint + "/messages"
-        headers = {
-            "x-api-key": p["key"],
-            "anthropic-version": "2023-06-01",
-            "Content-Type": "application/json",
-        }
         parts = [dict(type="text", text=text)] + [
             dict(
                 type="image",
@@ -76,7 +104,6 @@ def run(p):
             model=model,
             messages=[dict(role="user", content=content if images else text)],
         )
-    client = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
     req = urllib.request.Request(url, json.dumps(body).encode(), headers)
     with client.open(req, timeout=100) as r:
         result = json.loads(r.read(8_000_000))

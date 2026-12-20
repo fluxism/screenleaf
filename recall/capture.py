@@ -19,7 +19,8 @@ gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst
 from PIL import Image
 
-from .privacy import eligible, inspect, matches
+from .privacy import eligible, inspect, matches, source_limits
+from .store import capture_all
 
 PORTAL = "org.freedesktop.portal.Desktop"
 ROOT = "/org/freedesktop/portal/desktop"
@@ -89,12 +90,16 @@ class Capture:
         self.cfg = db.settings
         self.notify = notify
         self.once = once
+        self.whole_display = not once and capture_all(self.cfg)
+        self.continuous = self.whole_display and not source_limits(self.cfg)
+        self.restore_key = "restoreDisplays" if self.whole_display else "restore"
         self.qrkey = qrkey
         self.alive = True
         self.context = {}
         self.pipes = []
         self.session = None
         self.loop = None
+        self.thread = None
         self.bus = None
         self.queue = queue.Queue(maxsize=4)
         self.pending = set()
@@ -106,6 +111,7 @@ class Capture:
         self.state = "Requesting permission"
         self.guard = threading.RLock()
         self.browsers = {}
+        self.last_browser_report = 0
         self.lastactivity = time.time()
         self.lastctx = ""
         self.valid_since = 0
@@ -124,6 +130,7 @@ class Capture:
             if not self.once and msg in (
                 "Unverified workspace",
                 "Unverified browser",
+                "Recall³ visible",
                 "Sensitive window",
                 "Sensitive text",
                 "Source rules",
@@ -132,7 +139,7 @@ class Capture:
             ):
                 self.db.audit("skipped:" + msg)
 
-    def stop(self):
+    def stop(self, *, wait=False):
         with self.guard:
             self.alive = False
             self.qrkey = None
@@ -141,13 +148,18 @@ class Capture:
             self.last_event = None
         if self.loop:
             self.loop.quit()
+        # A GStreamer callback may still enter Python until run() has set
+        # the pipelines to NULL. Only external callers can wait for that.
+        if wait and self.thread and self.thread is not threading.current_thread():
+            self.thread.join(timeout=5)
 
     def fail(self, msg):
         self.report(msg)
         self.stop()
 
     def start(self):
-        threading.Thread(target=self.run, daemon=True).start()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
 
     def run(self):
         try:
@@ -184,7 +196,7 @@ class Capture:
                     "CreateSession", [], dict(session_handle_token=token()), self.select
                 )
             else:
-                self.report("Activity only")
+                self.report("Waiting for activity")
             threading.Thread(target=self.work, daemon=True).start()
             self.timer = GLib.timeout_add(400, self.tick)
             if self.alive:
@@ -262,14 +274,16 @@ class Capture:
             bus_name=PORTAL,
             path=self.session,
         )
+        # ScreenCast source bits: monitor (1), window (2), or either (3).
+        types = 2 if self.cfg["level"] == 0 else 3
         opts = dict(
-            types=dbus.UInt32(2 if self.cfg["level"] == 0 else 3),
+            types=dbus.UInt32(1 if self.whole_display else types),
             multiple=dbus.Boolean(not self.once and self.cfg["level"] != 0),
             cursor_mode=dbus.UInt32(1),
         )
         if self.cfg["restore"] and not self.once:
             opts["persist_mode"] = dbus.UInt32(2)
-            if saved := self.db.get("restore"):
+            if saved := self.db.get(self.restore_key):
                 opts["restore_token"] = saved
         self.request(
             "SelectSources",
@@ -279,16 +293,25 @@ class Capture:
         )
 
     def open(self, data):
+        if not data["streams"]:
+            raise ValueError("No capture source selected")
+        if self.whole_display and any(
+            int(props.get("source_type", 1)) != 1 for _, props in data["streams"]
+        ):
+            raise ValueError("Select entire displays for Capture all")
         if self.cfg["level"] == 0 and (
             len(data["streams"]) != 1
             or int(data["streams"][0][1].get("source_type", 0)) != 2
         ):
             raise ValueError("High privacy requires a single window")
-        self.window_stream = any(
-            int(props.get("source_type", 2)) == 2 for node, props in data["streams"]
+        self.window_stream = (
+            any(
+                int(props.get("source_type", 2)) == 2 for node, props in data["streams"]
+            )
+            and not self.whole_display
         )
         if not self.once and self.cfg["restore"]:
-            self.db.put("restore", str(data.get("restore_token", "")))
+            self.db.put(self.restore_key, str(data.get("restore_token", "")))
         for n, (node, props) in enumerate(data["streams"]):
             if "position" in props and "size" in props:
                 self.bounds[str(n + 1)] = (*props["position"], *props["size"])
@@ -301,13 +324,21 @@ class Capture:
             pipe.get_by_name("out").connect("new-sample", self.receive, str(n + 1))
             self.pipes.append(pipe)
             pipe.set_state(Gst.State.PLAYING)
-        self.report("Waiting for eligible screen")
+        self.report(
+            "Waiting for first frame"
+            if self.whole_display
+            else "Waiting for eligible screen"
+        )
 
-    def meta(self):
+    def meta(self, context=None):
         return eligible(
-            dict(self.context, window_stream=self.window_stream),
+            dict(
+                self.context if context is None else context,
+                window_stream=self.window_stream,
+            ),
             self.cfg,
             [i for rows in list(self.browsers.values()) for i in rows],
+            whole_display=self.whole_display,
         )
 
     def tick(self):
@@ -316,6 +347,9 @@ class Capture:
         if locked():
             self.fail("Locked")
             return False
+        if (self.cfg["screens"] or self.once) and not self.pipes:
+            # Keep the KDE permission prompt distinct from a privacy veto.
+            return True
         for p in self.pipes:
             msg = p.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
             if msg:
@@ -327,13 +361,24 @@ class Capture:
                 return False
         try:
             meta = self.meta()
-            finger = json.dumps(self.context["windows"])
-            if finger != self.lastctx:
+            finger = json.dumps(self.context.get("windows", []))
+            if finger != self.lastctx or not self.valid_since:
+                # Display pixels remain eligible during focus and title changes.
+                # Filtered streams must settle before accepting another frame.
+                if not self.continuous:
+                    self.valid_since = time.time()
+                    self.stamps = {}
+                    self.generation += 1
+                elif not self.valid_since:
+                    self.valid_since = time.time()
+                if not self.lastctx and not self.continuous:
+                    self.report(
+                        "Waiting for eligible screen"
+                        if self.pipes
+                        else "Waiting for activity"
+                    )
                 self.lastctx = finger
-                self.valid_since = time.time()
                 self.lastactivity = time.time()
-                self.stamps = {}
-                self.generation += 1
             action = self.event
             self.event = None
             if (
@@ -359,11 +404,16 @@ class Capture:
                             self.generation,
                         )
                     )
-            if self.pipes and time.time() - self.lastactivity > self.cfg["idle"]:
+            if (
+                not self.whole_display
+                and self.pipes
+                and time.time() - self.lastactivity > self.cfg["idle"]
+            ):
                 self.report("Idle")
         except ValueError as e:
             self.valid_since = 0
             self.lastctx = ""
+            self.last_event = None
             self.generation += 1
             self.report(str(e))
         except queue.Full:
@@ -375,16 +425,23 @@ class Capture:
         if not sample or not self.alive:
             return Gst.FlowReturn.OK
         now = time.time()
-        if not self.valid_since or now - self.valid_since < 0.55 or mon in self.pending:
+        if mon in self.pending or (
+            not self.continuous
+            and (not self.valid_since or now - self.valid_since < 0.55)
+        ):
             return Gst.FlowReturn.OK
         if now - self.stamps.get(mon, 0) < self.cfg["interval"]:
             return Gst.FlowReturn.OK
         try:
-            meta = self.meta()
+            context = self.context
+            generation = self.generation
+            meta = self.meta(context)
             if "activity-only" in meta["tags"]:
                 return Gst.FlowReturn.OK
-            if self.lastctx != json.dumps(self.context["windows"]):
-                return Gst.FlowReturn.OK
+            if self.lastctx != json.dumps(context.get("windows", [])):
+                if not self.continuous:
+                    return Gst.FlowReturn.OK
+                meta["tags"] = "local-only"
             self.stamps[mon] = now
             if mon in self.bounds:
                 x, y, w, h = self.bounds[mon]
@@ -400,33 +457,25 @@ class Capture:
                     )
 
                 windows = [
-                    window for window in self.context["windows"] if intersects(window)
+                    window
+                    for window in context.get("windows", [])
+                    if intersects(window)
                 ]
                 if not any(win["active"] for win in windows):
                     meta.update(
                         app="Screen " + mon, title="", project="", url="", action=""
                     )
                     if len(windows) == 1:
-                        other = dict(
-                            self.context, windows=[dict(windows[0], active=True)]
-                        )
-                        info = eligible(
-                            other,
-                            self.cfg,
-                            [
-                                i
-                                for batch in list(self.browsers.values())
-                                for i in batch
-                            ],
-                        )
-                        info["tags"] = meta["tags"]
+                        other = dict(context, windows=[dict(windows[0], active=True)])
+                        info = self.meta(other)
+                        if "activity-only" in info["tags"]:
+                            return Gst.FlowReturn.OK
+                        info["tags"] = meta["tags"] or info["tags"]
                         meta = info
             if not self.cfg["events"]:
                 meta = {"app": "Screen", "tags": meta["tags"]}
             self.pending.add(mon)
-            self.queue.put_nowait(
-                (mon, dict(meta, ts=now), pixels(sample), self.generation)
-            )
+            self.queue.put_nowait((mon, dict(meta, ts=now), pixels(sample), generation))
         except (ValueError, queue.Full):
             self.pending.discard(mon)
         except Exception:
@@ -451,32 +500,39 @@ class Capture:
                     if im
                     else None
                 )
+                source = (
+                    meta.get("title"),
+                    meta.get("app"),
+                    meta.get("url"),
+                    meta.get("tags"),
+                    generation,
+                )
                 if im and self.cache.get(mon, (None,))[0] == fp and not self.once:
                     _, id, last, app = self.cache[mon]
-                    if app == (
-                        meta.get("title"),
-                        meta.get("app"),
-                        meta.get("url"),
-                        generation,
-                    ) and time.time() - last < max(45, self.cfg["interval"] * 2):
-                        if time.time() - self.lastactivity >= self.cfg["idle"]:
-                            self.cache[mon] = (fp, id, time.time(), app)
-                            continue
-                        if time.time() - self.lastactivity < self.cfg["idle"]:
+                    if app == source and time.time() - last < max(
+                        45, self.cfg["interval"] * 2
+                    ):
+                        if (
+                            self.whole_display
+                            or time.time() - self.lastactivity < self.cfg["idle"]
+                        ):
                             with self.guard, self.db.lock, self.db.db:
                                 if self.alive and generation == self.generation:
                                     self.db.db.execute(
                                         "update moments set end=? where id=?",
                                         (meta["ts"], id),
                                     )
-                            self.cache[mon] = (fp, id, time.time(), app)
+                        self.cache[mon] = (fp, id, time.time(), app)
                         continue
                 self.lastactivity = time.time()
                 boxes = []
                 protected = None
                 if im:
                     im, values, boxes, protected = inspect(
-                        im, self.cfg, self.ocr_cache.setdefault(mon, {})
+                        im,
+                        self.cfg,
+                        self.ocr_cache.setdefault(mon, {}),
+                        whole_display=self.whole_display,
                     )
                     values["tags"] = (
                         values["tags"] + " " + meta.get("tags", "")
@@ -484,7 +540,7 @@ class Capture:
                     meta.update(values)
                     if (
                         not matches(meta["app"], self.cfg["qrTrust"])
-                        or len(self.context["windows"]) != 1
+                        or len(self.context.get("windows", [])) != 1
                         or not self.window_stream
                     ):
                         protected = None
@@ -494,11 +550,12 @@ class Capture:
                     if locked():
                         self.fail("Locked")
                         break
-                    if (
-                        generation != self.generation
-                        or time.time() - self.context.get("ts", 0) > 2
-                    ):
+                    if generation != self.generation:
                         continue
+                    if time.time() - self.context.get("ts", 0) > 2:
+                        if not self.continuous:
+                            continue
+                        meta["tags"] = "local-only " + meta["tags"]
                     if self.once:
                         self.notify("now", (im, meta, boxes))
                         self.stop()
@@ -507,18 +564,9 @@ class Capture:
                         self.db.prune()
                         self.lastcheck = time.time()
                     id, new = self.db.add(meta, im, boxes, protected, self.qrkey)
-                    self.cache[mon] = (
-                        fp,
-                        id,
-                        time.time(),
-                        (
-                            meta.get("title"),
-                            meta.get("app"),
-                            meta.get("url"),
-                            generation,
-                        ),
-                    )
-                self.report("Recording" if im else "Activity only")
+                    self.cache[mon] = (fp, id, time.time(), source)
+                if im or not self.cfg["screens"] or "activity-only" in meta["tags"]:
+                    self.report("Recording" if im else "Activity only")
                 if new:
                     self.notify("indexed", id)
             except ValueError as e:

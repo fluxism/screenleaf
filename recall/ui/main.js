@@ -14,10 +14,16 @@ const e = (v) =>
 const icon = (k) => icons[k] || icons["circle-dot"],
   btn = (a, k, label = "", cls = "btn", v = "", title = "") =>
     `<button class="${cls}" data-act="${a}" data-v="${e(v)}" title="${e(title || label || a)}" aria-label="${e(title || label || a)}">${k ? icon(k) : ""}${label ? `<span>${e(label)}</span>` : ""}</button>`;
-const field = (name, label, v = "", type = "text", placeholder = "") =>
-  `<label>${e(label)}<input id="${name}" type="${type}" value="${e(v)}" placeholder="${e(placeholder)}"></label>`;
-const toggle = (id, name, on) =>
-  `<label class="toggle"><input type="checkbox" id="${id}" ${on ? "checked" : ""}>${e(name)}</label>`;
+const field = (name, label, v = "", type = "text", placeholder = "") => {
+  const input = `<input id="${name}" type="${type}" value="${e(v)}" placeholder="${e(placeholder)}">`;
+  return settingHelp[name]
+    ? `<div class="setting">${helpLabel(name, label)}${input}</div>`
+    : `<label>${e(label)}${input}</label>`;
+};
+const toggle = (id, name, on) => {
+  const label = `<label class="toggle"><input type="checkbox" id="${id}" ${on ? "checked" : ""}>${e(name)}</label>`;
+  return settingHelp[id] ? helpLabel(id, name, label) : label;
+};
 const brand = `<div class="brand"><img src="mark.svg" alt=""><span>Recall<sup>3</sup></span></div>`;
 const fmt = (t, opts) => new Date(t * 1000).toLocaleString("en-US", opts),
   time = (t) => fmt(t, { hour: "numeric", minute: "2-digit" }),
@@ -117,8 +123,9 @@ dlg.oncancel = (ev) => {
   ev.preventDefault();
   dismiss();
 };
-function slider(n) {
-  return `<div class="panel level"><div class="row spread"><h2 id="lt">${levels[n][0]}</h2><div id="ln" class="chip lav">${n + 1} / 5</div></div><input aria-label="Privacy to features" id="level" type="range" min="0" max="4" step="1" value="${n}"><div class="row spread"><small>High privacy</small><small>Maximum features</small></div><p id="ld">${levels[n][1]}</p></div>`;
+function slider(n, help = false) {
+  const title = `<h2 id="lt">${levels[n][0]}</h2>`;
+  return `<div class="panel level"><div class="row spread">${help ? helpLabel("level", "Privacy profile", title) : title}<div id="ln" class="chip lav">${n + 1} / 5</div></div><input aria-label="Privacy to features" id="level" type="range" min="0" max="4" step="1" value="${n}"><div class="row spread"><small>High privacy</small><small>Maximum features</small></div><p id="ld">${levels[n][1]}</p></div>`;
 }
 function auth() {
   let create = !S.exists;
@@ -171,10 +178,16 @@ const nav = {
 };
 function state() {
   if (!$("#state")) return;
-  let c = S.capturing;
+  const c = S.capturing,
+    saving = c && ["Recording", "Activity only"].includes(S.state),
+    status = c && S.state === "Unverified browser"
+      ? btn("browserHelp", "circle-alert", "Unverified browser", "warning mini", "", "Capture blocked · Browser setup")
+      : `<span style="color:${saving ? "var(--good)" : "#f4c395"}" class="row truncate" title="${e(S.state)}"><i class="dot"></i>${e(S.state.slice(0, 36))}</span>`;
   $("#state").innerHTML = S.demo
     ? '<span class="chip lav">Sample archive</span>'
-    : `<span style="color:${c ? "var(--good)" : "#f4c395"}" class="row truncate" title="${e(S.state)}"><i class="dot"></i>${e(S.state.slice(0, 36))}</span>${btn(c ? "pause" : "start", c ? "pause" : "play", c ? "Pause" : "Start", c ? "btn mini" : "primary mini")}`;
+    : status + btn(c ? "pause" : "start", c ? "pause" : "play", c ? "Pause" : "Start", c ? "btn mini" : "primary mini");
+  if ($("#firstMoment")) $("#firstMoment").innerHTML = firstMoment();
+  if ($("#grantStatus")) $("#grantStatus").innerHTML = grantStatus();
   $("#disk").innerHTML =
     `<div class="row">${icon("hard-drive")} <b>Local archive</b></div><div class="track"><div style="width:${Math.min(100, (100 * S.size) / (S.config.gib * 2 ** 30))}%"></div></div><small>${bytes(S.size)} / ${S.config.gib} GiB</small>`;
 }
@@ -257,7 +270,42 @@ async function go(n) {
         );
 }
 function empty(title, sub) {
-  return `<div class="panel section empty">${icon("layers-3")}<h2>${e(title)}</h2><p>${e(sub)}</p>${btn(q || pic ? "reset" : S.demo ? "go" : "start", q || pic ? "x" : "play", q || pic ? "Clear search" : S.demo ? "Browse history" : "Choose sources", "btn", "Home")}</div>`;
+  const action = q || pic
+    ? btn("reset", "x", "Clear search")
+    : S.demo
+      ? btn("go", "play", "Browse history", "btn", "Home")
+      : S.capturing
+        ? btn("hide", "panel-left", "Hide Recall³")
+        : btn("start", "play", "Choose sources");
+  return `<div class="panel section empty">${icon("layers-3")}<h2>${e(title)}</h2><p>${e(sub)}</p>${action}</div>`;
+}
+function firstMoment() {
+  if (!S.capturing)
+    return empty(
+      "Your timeline starts here",
+      S.captureAll
+        ? "Capture all is on. Select every display you want to record in KDE."
+        : "Choose a window or display through KDE to begin.",
+    );
+  if (S.state === "Unverified browser") {
+    const reason = S.browserConnected
+      ? "A companion is connected, but it can’t verify every browser window. Switch each one to a fully loaded, ordinary webpage with a distinct title."
+      : "No browser companion is reporting. Set one up to record ordinary webpages.";
+    const alternative = S.windowStream
+      ? "For window capture, even minimized browsers are checked. Close unverified browser windows and hide Recall³ to record other apps."
+      : "To record other apps, minimize all browser windows and hide Recall³. Capture resumes automatically.";
+    return `<div class="panel section empty">${icon("shield-check")}<h2>A browser is blocking capture</h2><p>${reason}</p><p>${alternative}</p>
+      <div class="row wrap">${btn("browserHelp", "globe", "Browser setup", "primary")}${btn("hide", "panel-left", "Hide Recall³")}</div></div>`;
+  }
+  if (S.state === "Waiting for KDE")
+    return empty(S.state, S.captureAll ? "Select all your displays in the KDE sharing dialog." : "Approve a source in the KDE sharing dialog.");
+  if (S.state === "Recall³ visible")
+    return empty("Hide Recall³ to start saving moments", "The viewer is excluded from capture. You can reopen it from the system tray.");
+  if (S.captureAll)
+    return empty(S.state, S.state === "Source rules" || S.state === "Fullscreen"
+      ? "A source rule is blocking capture. Review your exclusions in Settings."
+      : "Recall³ saves the full area of each shared display. Your first saved moment will appear here.");
+  return empty(S.state, "Hide Recall³ and work in an allowed app. Your first saved moment will appear here.");
 }
 function strip(data, mon = "", hrs = 24, to = Date.now() / 1000) {
   let N = 84,
@@ -301,12 +349,9 @@ function draw() {
       btn("go", "sparkles", "Ask AI", "primary", "Ask AI"),
   );
   if (!rows.length && page !== "Timeline") {
-    view.innerHTML += empty(
-      searching ? "No matching moments" : "Your timeline starts here",
-      searching
-        ? "Try a broader term or a different time range."
-        : "Choose a window or display through KDE to begin.",
-    );
+    view.innerHTML += searching
+      ? empty("No matching moments", "Try a broader term or a different time range.")
+      : `<div id="firstMoment">${firstMoment()}</div>`;
     return;
   }
   let tracks = searching ? rows : buckets;
@@ -815,11 +860,108 @@ actions.submit = async () => {
   }
 };
 
+const settingHelp = {
+  level: "Choose how much Recall³ collects and whether it can use cloud AI. Moving this slider resets History days, Sampling interval and App and window context. You can adjust them before saving.",
+  captureAll: "Record the displays you select in KDE, even when idle or viewing private windows. Turn this off to choose individual windows or skip sensitive screens. Requires Screenshots and OCR.",
+  screens: "Save images and make the words on them searchable. For an activity log without pictures, turn this off and leave App and window context on.",
+  events: "Save the app name, window title and verified web address with your activity. Turn this off to omit those details. They may still appear in screenshots.",
+  atspi: "Use the desktop accessibility service to log actions like a button press or selection change. It records the type of action without reading what you typed. Requires App and window context.",
+  cloudVision: "Automatically send some screened screenshots to your provider to read text and describe images for search. Screening can miss secrets and requests can cost money.",
+  cloudEmbed: "Send samples of recorded text to OpenAI so Cloud search can find related moments even when the words differ. This requires the OpenAI address and can incur charges.",
+  restore: "Ask KDE to remember your screen selection for the next recording session. KDE may still ask you to confirm. This does not start recording automatically.",
+  fullPause: "Pause capture while a window is in fullscreen mode, for example during a presentation or game. Capture resumes when it leaves fullscreen.",
+  showHome: "Show recent moments when you open Home. Turn this off for a blank search page. Recording and the timeline stay available.",
+  days: "Keep moments for 1 to 3,650 days. Saving a shorter period immediately deletes older moments. The disk budget can remove them sooner.",
+  gib: "Limit the space the local archive uses, in GiB. If the archive is larger than this limit, saving deletes the oldest moments first. Backups use separate space.",
+  interval: "How often to sample each shared screen, from 1 to 600 seconds. Shorter gaps catch more brief changes and use more resources. Identical samples can share one moment.",
+  idle: "In filtered capture, stop counting an unchanged screen as active after this many seconds. For example, 300 means five minutes. Capture all ignores this setting.",
+  language: "Choose which languages to read from screenshots. Use installed Tesseract codes such as eng for English or eng+spa for English and Spanish. Missing language files can stop capture.",
+  localModel: "Enter the name of a text model installed in Ollama on this computer. In the two local profiles, leaving this blank gives you excerpts from your history for text questions.",
+  localVision: "Enter an installed Ollama model that can read images. You need it to ask about screenshots locally. Leave it blank if you only ask text questions.",
+  endpoint: "The HTTPS address that receives your key and cloud requests. For OpenAI use https://api.openai.com/v1. Only enter a provider you trust.",
+  model: "Enter the exact model name your provider uses for text answers. Questions with screenshots use the Vision and OCR model instead.",
+  vision: "Choose a cloud model that accepts images. Recall³ uses it for questions with screenshots and for automatic image descriptions in All in.",
+  daily: "Limit cloud requests per day, including automatic uploads and connection tests. The count resets at local midnight. Set 0 to block all cloud requests.",
+  visionGap: "Minimum wait between automatic uploads in the All in profile. For example, 120 means two minutes. Images and text can each use a request. This leaves local recording speed unchanged.",
+  costs: "Enter the price per million tokens for input first, then output. For example, 2,8 means $2 for input and $8 for output. This only estimates costs in Privacy. Use 0,0 to skip estimates.",
+  apiKey: "Saving stores this key in your desktop keyring for the displayed address. Leave blank to keep your current key. If you set OPENAI_API_KEY, Recall³ uses it first for regular OpenAI requests.",
+  qrTrust: "Leave blank to keep detected QR codes masked only. To keep a recoverable copy, enter trusted app names, enable app context and capture a single window with a separate vault passphrase.",
+  qrDays: "How long to keep a recoverable QR original, from 1 to 365 days. After expiry, only the masked image remains if the moment is still in your history.",
+  allow: "Only record when every checked window matches a name, title or web address on this list. For example, enter Firefox, Kate to allow either app. Leave blank to allow all sources that pass the other rules.",
+  exclude: "Skip the entire capture when any checked window matches. For example, enter banking, example.com to skip titles or addresses containing either phrase. Leave blank for no extra exclusions.",
+  eventsOnly: "Skip screenshots when any window matches. Enter app names such as Slack, Discord. Enable App and window context to keep an activity log for those apps.",
+  localOnly: "Keep matching moments out of Recall³ cloud AI requests while still recording them. Matches can include text on the screen. This rule does not restrict exports or agent grants.",
+  zones: "Permanently cover parts of each screenshot before reading or saving it. Enter left, top, width and height as percentages from the top left. For example, 0,0,100,8 hides the top 8%. Leave blank for no masks.",
+  autoExport: "Enter a full path such as /home/you/Backups/history.r3. While indexing, Recall³ replaces that file at most once an hour with an encrypted copy. Leave blank to turn off automatic backups.",
+  auth: "Confirm this change with the passphrase you use to unlock your archive. Your passphrase stays the same.",
+  scope: "Limit the agent to one project by entering its full name. Capitalization does not matter. Leave blank to include all projects.",
+  hours: "How far back an agent can look from the moment you grant access. Enter 24 for the past day or 0 for all prior history. New recordings stay outside this grant.",
+  minutes: "How long the agent can keep reading. Enter 0 for no time limit. You can still revoke access, lock the archive or quit Recall³ to end the grant.",
+  images: "Let the agent request smaller copies of recorded screenshots. These can contain sensitive details. Protected QR originals stay private.",
+};
+
+function helpLabel(id, name, label = `<label for="${id}">${e(name)}</label>`) {
+  return `<div class="help-label">${label}<button type="button" class="help-button" data-help="${id}" aria-label="Help for ${e(name)}">${icon("circle-help")}</button></div>`;
+}
+
+function bindHelp(actionHelp = {}) {
+  for (const button of all("#view .help-button, #view [data-act]")) {
+    const id = button.dataset.help;
+    const text = id ? settingHelp[id] : actionHelp[button.dataset.act];
+    if (!text) continue;
+    const area = button.closest(".help-label") || button;
+    const tip = document.createElement("span");
+    tip.id = "help-" + (id || button.dataset.act);
+    tip.popover = "auto";
+    tip.className = "setting-tip";
+    tip.setAttribute("role", "tooltip");
+    tip.textContent = text;
+    button.after(tip);
+    button.removeAttribute("title");
+    button.setAttribute("aria-describedby", tip.id);
+    if (id) {
+      $("#" + id).setAttribute("aria-describedby", tip.id);
+      button.popoverTargetElement = tip;
+    }
+    area.style.anchorName = tip.style.positionAnchor = "--" + tip.id;
+
+    let delay, pinned = false;
+    function show() {
+      clearTimeout(delay);
+      if (button.isConnected && !tip.matches(":popover-open")) tip.showPopover();
+    }
+    function hide() {
+      clearTimeout(delay);
+      if (tip.matches(":popover-open")) tip.hidePopover();
+    }
+    area.onmouseenter = () => { delay = setTimeout(show, 250); };
+    area.onmouseleave = () => {
+      clearTimeout(delay);
+      if (!pinned && !button.matches(":focus-visible")) hide();
+    };
+    button.onfocus = () => {
+      if (button.matches(":focus-visible")) show();
+    };
+    button.onblur = hide;
+    button.onclick = (event) => {
+      if (!id) return hide();
+      event.preventDefault();
+      if (pinned) return hide();
+      show();
+      pinned = true;
+    };
+    // Native popovers also close on Escape, outside clicks and other popovers.
+    tip.onbeforetoggle = (event) => {
+      if (event.newState === "closed") pinned = false;
+    };
+  }
+}
+
 const cfgFields = {
   days: "History days",
   gib: "Disk budget · GiB",
   interval: "Sampling interval · seconds",
-  idle: "Idle after · seconds",
+  idle: "Idle after · seconds (filtered capture)",
   language: "Tesseract languages",
   localModel: "Local Ollama model",
   localVision: "Local vision model",
@@ -841,7 +983,10 @@ function settings(extra = "") {
   let c = S.config;
   $("#view").innerHTML =
     heading("Settings", "Changes pause capture and revoke agent access.") +
-    `<div class="stack section">${slider(c.level)}<div class="panel stack"><h2>Collection</h2><div class="cols">${Object.entries(
+    `<div class="stack section">${slider(c.level, true)}<div class="panel stack"><h2>Collection</h2>
+    <div>${toggle("captureAll", "Capture all · entire displays", c.captureAll)}
+    <small>Keep recording through app changes and idle time, including this viewer and private windows. Source rules and masks still apply. Turn off for filtered capture and individual windows. High privacy always uses one filtered window.</small></div>
+    <div class="cols">${Object.entries(
       {
         screens: "Screenshots and OCR",
         events: "App and window context",
@@ -878,9 +1023,11 @@ function settings(extra = "") {
       )
       .join(
         "",
-      )}${field("apiKey", "BYOK · save in Secret Service", "", "password", "Leave blank to keep existing key")}</div>
+      )}${field("apiKey", "API key · save in Secret Service", "", "password", "Leave blank to use the configured key")}
+<div class="row connection">${btn("testConnection", "globe", "Test connection")}<small id="connectionStatus" role="status"></small></div></div>
+<small>Test connection requests the model list from the displayed HTTPS base URL. It uses the entered key or the configured key for that endpoint. No history is sent and settings stay unchanged.</small>
 <p>Use OpenAI, an HTTPS OpenAI-compatible service, or https://api.anthropic.com/v1. Matching keys stay bound to their endpoint. A zero cap blocks cloud requests.</p></div>
-<div class="panel stack"><h2>Source rules</h2><small>Comma-separated substrings. All visible windows must pass. Private browser status requires the companion extension. Detection is best effort.</small><div class="cols">${Object.keys(
+<div class="panel stack"><div class="row spread"><h2>Source rules</h2>${S.demo ? "" : btn("browserHelp", "globe", "Browser setup", "btn mini")}</div><small>Comma-separated substrings. All visible windows must pass. If a browser address is unavailable, inclusion, exclusion and activity-only rules pause capture. Window capture also checks hidden windows.</small><div class="cols">${Object.keys(
       cfgFields,
     )
       .slice(14)
@@ -894,9 +1041,17 @@ function settings(extra = "") {
       )
       .join(
         "",
-      )}</div><label>Blackout zones · x,y,width,height in percent, one per line<textarea id="zones" placeholder="0,0,100,8">${e(c.zones)}</textarea></label><small>QR originals require a separate passphrase at start. Unrecognized QR codes and sensitive text can escape detection.</small></div>
+      )}</div><div class="setting">${helpLabel("zones", "Blackout zones · x,y,width,height in percent, one per line")}<textarea id="zones" placeholder="0,0,100,8">${e(c.zones)}</textarea></div><small>QR originals require a separate passphrase at start. Unrecognized QR codes and sensitive text can escape detection.</small></div>
 <div class="panel stack"><h2>Archive</h2>${field("autoExport", cfgFields.autoExport, c.autoExport)}<small>The hourly copy replaces that file while indexing new moments. The archive passphrase is required to restore it. Protected originals are omitted.</small><div class="row wrap">${btn("export", "download", "Export backup")}${btn("reindex", "refresh-cw", "Rebuild missing vectors")}${btn("quit", "x", "Quit Recall³")}</div></div>
 <div class="panel stack">${S.demo ? "Sample settings are temporary." : field("auth", "Confirm archive passphrase", "", "password")}${btn("saveConfig", "check", "Save settings", "primary")}</div></div>`;
+  bindHelp({
+    testConnection: "Check whether your key can list models at this address. This uses one cloud request and sends no history. Individual models may require additional access.",
+    browserHelp: "Connect a browser extension so Recall³ can check active tab titles and addresses against your source rules.",
+    export: "Save an encrypted copy of your history to a file you choose. You need your archive passphrase to restore it. Settings, provider keys and protected QR originals are excluded.",
+    reindex: "Fill in missing local search data so you can find similar text and images in older moments. Requires the local search models. Nothing is uploaded.",
+    quit: "Stop recording, lock the archive and close the tray app. Unsaved changes will be lost.",
+    saveConfig: "Apply your changes, pause recording and revoke agent access. Shorter retention or a smaller disk budget can delete older moments immediately.",
+  });
 }
 function privacy() {
   let u = S.usage,
@@ -916,20 +1071,33 @@ function privacy() {
 <div class="cols">${field("since", "From", "", "date")}${field("until", "Before", "", "date")}</div>${btn("forget", "calendar-days", "Delete date range", "btn", "range")}
 <div class="row"><select id="delField"><option>app</option><option>project</option><option>url</option></select><input id="exact" placeholder="Exact value">${btn("forget", "trash-2", "Delete", "danger", "source")}</div></div>`;
 }
+function grantStatus() {
+  const unlimited = S.grant === 0;
+  if (!unlimited && !(S.grant > Date.now() / 1000))
+    return icon("shield-check") + "Access closed";
+  const lifetime = unlimited ? "Authorized · No expiry" : "Authorized until " + time(S.grant);
+  return icon("shield-check") + lifetime +
+    (S.grantAllHistory ? " · All prior history" : "") +
+    btn("revoke", "x", "Revoke", "danger right");
+}
 function agents() {
-  let active = S.grant > Date.now() / 1000;
   $("#view").innerHTML =
     heading("Agents", "The inverse of computer-use MCPs.") +
-    `<div class="panel level section"><h2>Look back without taking control.</h2><p>Recall³ exposes historical observations through eleven read-only tools. An agent can find a screen you saw last week. It cannot watch your current screen, click, type, or start capture.</p><div class="row">${icon("shield-check")}${active ? "Authorized until " + time(S.grant) : "Access closed"}${active ? btn("revoke", "x", "Revoke", "danger right") : ""}</div></div>
-<div class="panel stack section"><h2>Issue a temporary grant</h2><p>The first MCP client to query gets this grant. Only moments already recorded are eligible. The client may forward results to its model. Locking the archive ends access.</p><div class="cols">${field("scope", "Exact project · blank for all")}${field("hours", "History window · hours", 24, "number")}${field("minutes", "Access lifetime · minutes", 15, "number")}${field("auth", "Archive passphrase", "", "password")}</div>${toggle("images", "Also allow masked screenshot previews", false)}${btn("grant", "key-round", "Grant read access", "primary")}</div>
+    `<div class="panel level section"><h2>Look back without taking control.</h2><p>Recall³ exposes historical observations through eleven read-only tools. An agent can find a screen you saw last week. It cannot watch your current screen, click, type, or start capture.</p><div class="row wrap" id="grantStatus">${grantStatus()}</div></div>
+<div class="panel stack section"><h2>Grant read access</h2><p>The first MCP client to query gets this grant. It can read only moments recorded before you grant access and may forward them to its model. Revoking access or locking the archive ends even a grant with no expiry.</p><div class="cols">${field("scope", "Exact project · blank for all")}${field("hours", "History window · hours · 0 for all history", 24, "number")}${field("minutes", "Access lifetime · minutes · 0 for no expiry", 15, "number")}${field("auth", "Archive passphrase", "", "password")}</div>${toggle("images", "Also allow masked screenshot previews", false)}${btn("grant", "key-round", "Grant read access", "primary")}</div>
 <div class="panel section"><h2>Connect Codex</h2><p>Run from the project directory and restart the client. Use the accompanying $recall-history skill.</p><div class="code">codex mcp add recall3 -- "$PWD/recall3" mcp</div></div>`;
+  bindHelp();
 }
 actions.grant = async () => {
   if (S.demo) throw Error("Agent grants require your personal profile");
+  const hours = $("#hours").valueAsNumber,
+    minutes = $("#minutes").valueAsNumber;
+  if (![hours, minutes].every((n) => Number.isFinite(n) && n >= 0))
+    throw Error("Enter zero or a positive number in both time fields.");
   await call("grant", {
     project: $("#scope").value,
-    hours: +$("#hours").value,
-    minutes: +$("#minutes").value,
+    hours,
+    minutes,
     images: $("#images").checked,
     password: $("#auth").value,
   });
@@ -948,12 +1116,38 @@ actions.exclude = () => {
   settings(n);
   $("#exclude").focus();
 };
+actions.testConnection = async () => {
+  const button = $('[data-act="testConnection"]'),
+    status = $("#connectionStatus"),
+    endpoint = $("#endpoint").value.trim(),
+    key = $("#apiKey").value.trim();
+  if (button.disabled) return;
+  button.disabled = true;
+  button.querySelector("span").textContent = "Testing…";
+  status.textContent = "";
+  try {
+    const message = await call("testConnection", { endpoint, key });
+    status.style.color = "var(--good)";
+    status.textContent = message;
+  } catch (err) {
+    status.style.color = "#ff929d";
+    status.textContent = err.message;
+  } finally {
+    button.disabled = false;
+    button.querySelector("span").textContent = "Test connection";
+    if (status.isConnected &&
+        (endpoint !== $("#endpoint").value.trim() || key !== $("#apiKey").value.trim()))
+      status.textContent = "";
+  }
+};
 actions.saveConfig = async () => {
   let c = { level: +$("#level").value, zones: $("#zones").value };
   for (let k of Object.keys(cfgFields)) c[k] = $("#" + k).value;
+  c.endpoint = c.endpoint.trim();
   for (let k of [
     "events",
     "screens",
+    "captureAll",
     "restore",
     "fullPause",
     "atspi",
@@ -964,7 +1158,7 @@ actions.saveConfig = async () => {
     c[k] = $("#" + k).checked;
   S = await call("config", {
     config: c,
-    key: $("#apiKey").value,
+    key: $("#apiKey").value.trim(),
     password: $("#auth")?.value,
   });
   settings();
@@ -1031,11 +1225,39 @@ actions.erase = async () => {
 actions.panic = () => call("panic");
 actions.lock = () => call("lock");
 actions.quit = () => call("quit");
+actions.hide = () => call("hide");
+actions.browserHelp = () =>
+  modal(
+    "Browser setup",
+    `<div class="stack"><div>Capture all can save unverified browsers locally without a companion unless a source rule needs verification. Filtered capture requires a verified page in each browser window.</div>
+    <small>The companion sends active tab titles and web addresses to Recall³ during capture. It omits URL queries and fragments, but they may still appear in screenshots and OCR. Leave private browsing access off.</small>
+    ${S.config.level === 4 ? "<small>All in can automatically upload screened screenshots to your provider.</small>" : ""}
+    <label>Browser<select id="browser"><option value="chrome">Google Chrome</option><option value="chromium">Chromium</option><option value="brave">Brave</option><option value="firefox">Firefox</option></select></label>
+    <small>Register the local bridge for this browser, then load the extension in the browser itself.</small>
+    ${btn("browserHost", "globe", "Register local bridge", "primary")}</div>`,
+  );
+actions.browserHost = async () => {
+  const browser = $("#browser").value,
+    path = await call("browserHost", { browser }),
+    how = browser === "firefox"
+      ? "Open <b>about:debugging</b> → This Firefox → Load Temporary Add-on. Select this file."
+      : `Open <b>${browser === "brave" ? "brave" : "chrome"}://extensions</b>. Turn on Developer mode, click <b>Load unpacked</b> and select this folder.`;
+  modal(
+    "Bridge registered",
+    `<div class="stack"><div>${how}</div><div class="code">${e(path)}</div>
+    ${btn("copyPath", "copy", "Copy path", "btn", path)}
+    <small>Switch every browser window to an ordinary webpage, then hide Recall³. An active session resumes automatically when all checks pass.</small></div>`,
+  );
+};
+actions.copyPath = copy;
 function start(once = false) {
   if (S.demo) throw Error("Exit the demo to start your own archive");
+  const entire = !once && S.captureAll;
   modal(
-    once ? "Inspect Now" : "Start remembering?",
-    `<div class="stack"><p>${once ? "One temporary, filtered image. Pause automatic capture first." : e(levels[S.config.level][1])}</p><small>All visible apps must pass your rules. Choose only trusted sources. The main window will hide. Use the tray to reopen it.</small>${S.config.qrTrust && !once ? field("vault", "Separate QR vault passphrase", "", "password") : ""}${btn("record", "play", once ? "Choose source" : S.config.level === 4 ? "Allow automatic uploads and start" : "Start", "primary", once ? "1" : "0")}</div>`,
+    once ? "Inspect Now" : entire ? "Capture all displays?" : "Start remembering?",
+    `<div class="stack">${entire ? `<div>Select all your displays in KDE. Recall³ samples each shared screen every ${S.config.interval} seconds, even while idle. Source rules and masks still apply.</div>
+    <small>Private windows, sensitive text and the viewer can appear in your archive. Detected sensitive or unverified frames are kept out of cloud processing. To skip them instead, turn off Capture all in Settings.</small>` : ""}
+    <p>${once ? "One temporary, filtered image. Pause automatic capture first." : e(levels[S.config.level][1])}</p><small>The main window will hide. Use the tray to pause or reopen it.</small>${S.config.qrTrust && !once && !entire ? field("vault", "Separate QR vault passphrase", "", "password") : ""}${btn("record", "play", once ? "Choose source" : S.config.level === 4 ? "Allow automatic uploads and start" : "Start", "primary", once ? "1" : "0")}</div>`,
   );
 }
 actions.start = () => start();
@@ -1071,6 +1293,8 @@ function clearAll() {
 let searchTimer;
 document.addEventListener("input", (ev) => {
   let x = ev.target;
+  if (x.id === "apiKey" || x.id === "endpoint")
+    $("#connectionStatus").textContent = "";
   if (x.id == "level") {
     let n = +x.value;
     $("#lt").textContent = levels[n][0];
@@ -1133,8 +1357,22 @@ document.onmouseover = async (ev) => {
 };
 let refreshTimer;
 async function refresh() {
+  const total = S.total;
   S = await call("status");
-  if (S.unlocked) state();
+  if (!S.unlocked) return;
+  state();
+  if (
+    (total !== S.total || (S.total && $("#firstMoment"))) &&
+    !dlg.open &&
+    page === "Home" &&
+    S.config.showHome &&
+    !q &&
+    !pic &&
+    !selected.length
+  ) {
+    end = Date.now() / 1000;
+    await results();
+  }
 }
 new QWebChannel(qt.webChannelTransport, async (channel) => {
   rpc = channel.objects.native;
@@ -1156,21 +1394,7 @@ new QWebChannel(qt.webChannelTransport, async (channel) => {
     if (k == "now") openMoment(0);
     if (k == "refresh") {
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(async () => {
-        let n = S.total;
-        await refresh();
-        if (
-          S.unlocked &&
-          n !== S.total &&
-          !dlg.open &&
-          page == "Home" &&
-          !q &&
-          !selected.length
-        ) {
-          end = Date.now() / 1000;
-          results();
-        }
-      }, 500);
+      refreshTimer = setTimeout(refresh, 500);
     }
   });
   S = await call("status");

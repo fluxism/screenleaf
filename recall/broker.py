@@ -1,6 +1,7 @@
-"""The GUI holds the only database handle. An expiring grant binds to one MCP process."""
+"""The GUI holds the only database handle. A grant binds to one MCP process."""
 
 import json
+import math
 import os
 import socket
 import socketserver
@@ -49,6 +50,20 @@ class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
 
+def grant_limit(value):
+    # Only explicit zero disables a limit. In particular, False is not a duration.
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError("Enter a nonnegative number for each grant limit")
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise ValueError("Enter a nonnegative number for each grant limit")
+    return number
+
+
+def expired(grant):
+    return grant["expires"] != 0 and grant["expires"] <= time.time()
+
+
 class Broker:
     def __init__(self, app):
         self.app = app
@@ -64,13 +79,14 @@ class Broker:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def permit(self, project="", hours=24, minutes=15, images=False):
+        hours, minutes = grant_limit(hours), grant_limit(minutes)
         now = time.time()
         with self.lock:
             self.grant = dict(
                 project=project,
-                since=now - 3600 * min(8760, max(0.1, float(hours))),
+                since=0 if hours == 0 else now - 3600 * min(8760, max(0.1, hours)),
                 until=now,
-                expires=now + 60 * min(120, max(1, float(minutes))),
+                expires=0 if minutes == 0 else now + 60 * min(120, max(1, minutes)),
                 images=bool(images),
                 session=None,
             )
@@ -85,7 +101,7 @@ class Broker:
         db = self.app.db
         with self.lock:
             g = self.grant
-            if not db or not g or g["expires"] <= time.time() or not p.get("session"):
+            if not db or not g or expired(g) or not p.get("session"):
                 raise ValueError("Unlock Recall³ and grant access in Agents")
             if not g["session"]:
                 g["session"] = p["session"]
@@ -133,7 +149,7 @@ class Broker:
                     out.append(r)
             else:
                 raise ValueError("Unknown operation")
-        if self.grant is not g or self.app.db is not db or g["expires"] <= time.time():
+        if self.grant is not g or self.app.db is not db or expired(g):
             raise ValueError("Access expired")
         db.audit("agent:" + op)
         return out
