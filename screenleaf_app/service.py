@@ -69,7 +69,7 @@ def destination(path):
 
 
 def policy():
-    path = Path("/etc/recall3/policy.json")
+    path = Path("/etc/screenleaf/policy.json")
     return json.loads(path.read_text()) if path.exists() else {}
 
 
@@ -425,8 +425,8 @@ class Service:
                 savekey(cfg, a["key"])
             if cfg.get("autoExport"):
                 target = destination(cfg["autoExport"])
-                if target.suffix != ".r3":
-                    raise ValueError("Use a .r3 destination")
+                if target.suffix != ".screenleaf":
+                    raise ValueError("Use a .screenleaf destination")
                 cfg["autoExport"] = str(target)
             db.configure(cfg)
             db.prune()

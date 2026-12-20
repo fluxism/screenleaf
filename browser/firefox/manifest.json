@@ -1,10 +1,10 @@
 {
   "manifest_version":2,
-  "name":"Recall³ source filter",
-  "version":"0.1.0",
-  "description":"Reports eligible visible tabs to the local Recall³ archive during a recording.",
+  "name":"Screenleaf source filter",
+  "version":"0.1.1",
+  "description":"Reports eligible visible tabs to the local Screenleaf archive during a recording.",
   "permissions":["tabs","nativeMessaging"],
   "incognito":"not_allowed",
-  "browser_specific_settings":{"gecko":{"id":"recall3@local.invalid"}},
+  "browser_specific_settings":{"gecko":{"id":"screenleaf@local.invalid"}},
   "background":{"scripts":["background.js"]}
 }

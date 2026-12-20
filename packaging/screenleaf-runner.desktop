@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Service
-Name=Recall³
-X-KDE-PluginInfo-Name=recall3
+Name=Screenleaf
+X-KDE-PluginInfo-Name=screenleaf
 X-KDE-PluginInfo-EnabledByDefault=true
 X-Plasma-API=DBus
-X-Plasma-DBusRunner-Service=org.recall3.Runner
+X-Plasma-DBusRunner-Service=org.screenleaf.Runner
 X-Plasma-DBusRunner-Path=/runner
-X-Plasma-Runner-Match-Regex=^recall .+
-X-Plasma-Runner-Syntaxes=recall :q:
+X-Plasma-Runner-Match-Regex=^screenleaf .+
+X-Plasma-Runner-Syntaxes=screenleaf :q:
 X-Plasma-Runner-Syntax-Descriptions=Search your unlocked desktop history

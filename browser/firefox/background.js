@@ -3,7 +3,7 @@ let port = null,
   running = false;
 function connect() {
   if (port) return;
-  port = api.runtime.connectNative("org.recall3.browser");
+  port = api.runtime.connectNative("org.screenleaf.browser");
   port.onDisconnect.addListener(() => {
     void api.runtime.lastError;
     port = null;

@@ -1,4 +1,4 @@
-# Recall³ · A searchable history for KDE Plasma
+# Screenleaf · A searchable history for KDE Plasma
 
 **Proposed design • December 19, 2026 • Planning only**
 
@@ -25,8 +25,8 @@ Press a shortcut, describe a half-remembered moment, and jump to the exact scree
 
 | Reference | Planned equivalent | Boundary |
 |---|---|---|
-| [Microsoft Recall](https://support.microsoft.com/en-us/windows/ai/ai-features/retrace-your-steps-with-recall) and [Click to Do](https://support.microsoft.com/en-us/windows/ai/ai-features/click-to-do-in-recall-do-more-with-what-s-on-your-screen) | Opt-in adaptive snapshots, personalized home, voice, ranked text and visual search, app filters, segmented timeline, contextual actions, Now and return to source. | Native Linux apps and user-selected models handle actions. Microsoft-specific services and exact application state depend on external integrations. |
-| [Recall privacy](https://support.microsoft.com/en-us/windows/privacy/privacy-and-control-over-your-recall-experience), [filters](https://support.microsoft.com/en-us/windows/ai/ai-features/filtering-apps-websites-and-sensitive-information-in-recall) and [exports](https://support.microsoft.com/en-us/windows/ai/ai-features/export-recall-snapshots) | Per-user encrypted archive, reauthentication, visible status, sensitive-content controls, source filters, quotas, age limits, selective deletion, reset, encrypted one-time and ongoing export. | Use Linux authentication. No claim of equivalence to Windows Hello hardware isolation. Make administrator restrictions deny-only, with individual consent still required. |
+| Windows desktop history and contextual actions | Opt-in adaptive snapshots, personalized home, voice, ranked text and visual search, app filters, segmented timeline, contextual actions, Now and return to source. | Native Linux apps and user-selected models handle actions. Microsoft-specific services and exact application state depend on external integrations. |
+| Windows privacy controls and exports | Per-user encrypted archive, reauthentication, visible status, sensitive-content controls, source filters, quotas, age limits, selective deletion, reset, encrypted one-time and ongoing export. | Use Linux authentication. No claim of equivalence to Windows Hello hardware isolation. Make administrator restrictions deny-only, with individual consent still required. |
 | [OpenAI Computer History](https://learn.chatgpt.com/docs/customization/computer-history) | Optional activity-only mode, time-grouped editable memories with contributing apps, history chat, source lookup, per-chat context controls and repeat-work suggestions. Reveal or export individual notes as Markdown. | OpenAI describes an interaction history without screenshots. Here either stream can run alone. Capture semantic actions where supported, omit raw keystrokes and audio recording, and keep local processing available. |
 
 ## Architecture

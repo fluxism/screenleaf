@@ -15,14 +15,14 @@ a = p.parse_args()
 home = pathlib.Path.home()
 root = pathlib.Path(__file__).resolve().parents[1]
 doc = dict(
-    name="org.recall3.browser",
-    description="Local Recall³ filter",
+    name="org.screenleaf.browser",
+    description="Local Screenleaf filter",
     path=str(root / "scripts/native-browser"),
     type="stdio",
 )
 if a.browser == "firefox":
     folder = home / ".mozilla/native-messaging-hosts"
-    doc["allowed_extensions"] = ["recall3@local.invalid"]
+    doc["allowed_extensions"] = ["screenleaf@local.invalid"]
 else:
     if a.id is None:
         # Chromium's GenerateIdForPath for an unpacked, keyless Linux extension.
@@ -43,6 +43,6 @@ else:
     )
     doc["allowed_origins"] = ["chrome-extension://" + a.id + "/"]
 folder.mkdir(parents=True, exist_ok=True)
-target = folder / "org.recall3.browser.json"
+target = folder / "org.screenleaf.browser.json"
 target.write_text(json.dumps(doc, indent=2))
 print(target)

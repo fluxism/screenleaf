@@ -1,8 +1,8 @@
 {
   "manifest_version":3,
-  "name":"Recall³ source filter",
-  "version":"0.1.0",
-  "description":"Reports eligible visible tabs to the local Recall³ archive during a recording.",
+  "name":"Screenleaf source filter",
+  "version":"0.1.1",
+  "description":"Reports eligible visible tabs to the local Screenleaf archive during a recording.",
   "permissions":["tabs","nativeMessaging","alarms"],
   "incognito":"not_allowed",
   "background":{"service_worker":"background.js"}

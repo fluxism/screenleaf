@@ -9,9 +9,9 @@ def run_desktop(tmp_path, code):
         [
             sys.executable,
             "-c",
-            "from recall import diagnostics as d\nd.start()\n" + code,
+            "from screenleaf_app import diagnostics as d\nd.start()\n" + code,
         ],
-        env={**os.environ, "RECALL_HOME": str(tmp_path)},
+        env={**os.environ, "SCREENLEAF_HOME": str(tmp_path)},
         capture_output=True,
         timeout=15,
     )

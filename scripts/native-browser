@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-exec "$(dirname "$0")/../recall3" browser
+exec "$(dirname "$0")/../screenleaf" browser

@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from recall.intelligence import answer, call, prepare
-from recall.privacy import eligible, inspect, safeurl
-from recall.search import (
+from screenleaf_app.intelligence import answer, call, prepare
+from screenleaf_app.privacy import eligible, inspect, safeurl
+from screenleaf_app.search import (
     compare,
     embed,
     models_ready,
@@ -18,8 +18,8 @@ from recall.search import (
     search,
     workflows,
 )
-from recall.service import Service
-from recall.store import DEFAULT, Store, vault_key
+from screenleaf_app.service import Service
+from screenleaf_app.store import DEFAULT, Store, vault_key
 
 
 @pytest.fixture
@@ -45,10 +45,10 @@ def test_storage(db, tmp_path):
     assert not search(db, "invented-marker")
     assert db.image(i).tobytes() == frame.tobytes()
     db.configure({"exclude": "secret rule"})
-    db.export(tmp_path / "test.r3")
+    db.export(tmp_path / "test.screenleaf")
     with pytest.raises(ValueError):
-        Store(tmp_path / "test.r3", "wrong archive")
-    new = Store(tmp_path / "test.r3", "example archive")
+        Store(tmp_path / "test.screenleaf", "wrong archive")
+    new = Store(tmp_path / "test.screenleaf", "example archive")
     assert not new.settings["exclude"] and new.image(i).tobytes() == frame.tobytes()
     new.close()
     db.remove([i])
@@ -80,8 +80,8 @@ def test_ocr(db, tmp_path):
     assert db.image(i).tobytes() == clean.tobytes()
     with pytest.raises(Exception):
         db.image(i, b"x" * 32)
-    db.export(tmp_path / "vault.r3")
-    backup = Store(tmp_path / "vault.r3", "example archive")
+    db.export(tmp_path / "vault.screenleaf")
+    backup = Store(tmp_path / "vault.screenleaf", "example archive")
     assert not backup.one(i, ",qr")["qr"]
     backup.close()
     assert "Local results" in prepare_cloud(db, i)
@@ -119,14 +119,14 @@ def test_screening():
 
 
 def test_browser_visibility_and_viewer_order():
-    viewer = dict(app="org.recall3.Desktop", title="Recall³", active=True)
+    viewer = dict(app="org.screenleaf.Desktop", title="Screenleaf", active=True)
     browser = dict(app="google-chrome", title="Example - Google Chrome", active=False)
     editor = dict(app="Kate", title="Example document", active=True)
     context = dict(ts=time.time(), windows=[viewer, browser])
     with pytest.raises(ValueError, match="Unverified browser"):
         eligible(context, DEFAULT)
     browser["hidden"] = True
-    with pytest.raises(ValueError, match="Recall³ visible"):
+    with pytest.raises(ValueError, match="Screenleaf visible"):
         eligible(context, DEFAULT)
     context["windows"] = [editor, browser]
     assert eligible(context, DEFAULT)["app"] == "Kate"
@@ -135,19 +135,19 @@ def test_browser_visibility_and_viewer_order():
 
 
 def test_full_display_default_and_viewer_identity(db):
-    from recall.capture import Capture
-    from recall.intelligence import allowed
+    from screenleaf_app.capture import Capture
+    from screenleaf_app.intelligence import allowed
 
     cap = Capture(db, lambda *_: None)
     assert cap.whole_display and cap.continuous
     with pytest.raises(ValueError, match="entire displays"):
         cap.open(dict(streams=[(1, dict(source_type=2))]))
-    terminal = dict(app="org.kde.kwi", title="~/recall3 — Kwi", active=True)
+    terminal = dict(app="org.kde.kwi", title="~/screenleaf — Kwi", active=True)
     cap.context = dict(ts=time.time(), windows=[terminal])
     assert eligible(cap.context, DEFAULT)["app"] == "org.kde.kwi"
     assert cap.meta()["tags"] == ""
     for app, title in [
-        ("org.recall3.Desktop", "Recall³"),
+        ("org.screenleaf.Desktop", "Screenleaf"),
         ("google-chrome", "New Tab"),
         ("KeepassXC", "Unlock"),
         ("Kate", "Password"),
@@ -165,7 +165,7 @@ def test_full_display_default_and_viewer_identity(db):
 
 
 def test_display_rules_take_priority(db):
-    from recall.capture import Capture
+    from screenleaf_app.capture import Capture
 
     editor = dict(app="Kate", title="Budget", active=True, full=True)
     ctx = dict(ts=time.time(), windows=[editor])
@@ -192,13 +192,13 @@ def test_display_rules_take_priority(db):
 
 
 def test_capture_all_ocr_stays_local(db, monkeypatch):
-    from recall.intelligence import allowed
+    from screenleaf_app.intelligence import allowed
 
     lines = [
         [[5, 10, 100, 15, "Password: example", 99]],
         [[5, 30, 50, 15, "Notes", 99]],
     ]
-    monkeypatch.setattr("recall.privacy.blocks", lambda *_: lines)
+    monkeypatch.setattr("screenleaf_app.privacy.blocks", lambda *_: lines)
     im = Image.new("RGB", (300, 200), "white")
     result, meta, boxes, _ = inspect(
         im, DEFAULT | dict(zones="0,0,100,4"), whole_display=True
@@ -211,7 +211,7 @@ def test_capture_all_ocr_stays_local(db, monkeypatch):
 
 
 def test_unexpected_session_bus_loss_stops_capture(db):
-    from recall import capture
+    from screenleaf_app import capture
 
     cap = capture.Capture(db, lambda *_: None)
     cap.disconnected(None)
@@ -227,18 +227,18 @@ def test_unexpected_session_bus_loss_stops_capture(db):
 def test_display_keeps_pending_frames_and_extends_idle_time(db, monkeypatch):
     from unittest.mock import Mock
 
-    from recall import capture
+    from screenleaf_app import capture
 
     monkeypatch.setattr(capture, "locked", lambda: False)
     monkeypatch.setattr(capture, "pixels", lambda _: Image.new("RGB", (80, 60)))
-    monkeypatch.setattr("recall.privacy.blocks", lambda *_: [])
+    monkeypatch.setattr("screenleaf_app.privacy.blocks", lambda *_: [])
     cap = capture.Capture(db, lambda *_: None)
     pipe = Mock()
     pipe.get_bus.return_value.pop_filtered.return_value = None
     cap.pipes = [pipe]
     cap.context = dict(
         ts=time.time(),
-        windows=[dict(app="org.kde.kwi", title="recall3", active=True, hidden=False)],
+        windows=[dict(app="org.kde.kwi", title="screenleaf", active=True, hidden=False)],
     )
     cap.tick()
     cap.receive(Mock(), "1")
@@ -266,7 +266,7 @@ def test_display_keeps_pending_frames_and_extends_idle_time(db, monkeypatch):
 
 
 def test_browser_capture_recovers(db, monkeypatch):
-    from recall import capture
+    from screenleaf_app import capture
 
     monkeypatch.setattr(capture, "locked", lambda: False)
     s = Service(lambda *_: None)
@@ -312,7 +312,7 @@ def test_browser_setup(db, tmp_path, monkeypatch):
     extension = Path(s.perform("browserHost", dict(browser="chrome")))
     assert (extension / "manifest.json").is_file()
     host = (
-        tmp_path / "config/google-chrome/NativeMessagingHosts/org.recall3.browser.json"
+        tmp_path / "config/google-chrome/NativeMessagingHosts/org.screenleaf.browser.json"
     )
     doc = json.loads(host.read_text())
     assert Path(doc["path"]).is_file()
@@ -371,7 +371,7 @@ def test_inference(db, monkeypatch):
     with pytest.raises(ValueError):
         call(db, "hi", ["image"], confirmed=True)
     monkeypatch.setattr(
-        "recall.intelligence.call", lambda *a, **kw: "Hallucination [#7777]"
+        "screenleaf_app.intelligence.call", lambda *a, **kw: "Hallucination [#7777]"
     )
     assert "withheld" in answer(db, prepare(db, "today"))
     db.configure({"localOnly": "task"})
@@ -379,7 +379,7 @@ def test_inference(db, monkeypatch):
 
 
 def test_connection_uses_only_the_selected_key_and_endpoint(db, monkeypatch):
-    from recall import intelligence, service
+    from screenleaf_app import intelligence, service
 
     s = Service(lambda *_: None)
     s.db = db
@@ -420,7 +420,7 @@ def test_model_list_probe(monkeypatch):
     import io
     import urllib.error
     from unittest.mock import Mock
-    from recall import provider
+    from screenleaf_app import provider
 
     client = Mock()
     monkeypatch.setattr(provider.urllib.request, "build_opener", lambda *args: client)
@@ -472,7 +472,7 @@ def test_grant_limits_are_independent(db, monkeypatch):
     now = time.time()
     clock = Mock()
     clock.time.return_value = now
-    monkeypatch.setattr("recall.broker.time", clock)
+    monkeypatch.setattr("screenleaf_app.broker.time", clock)
     s = Service(lambda *_: None)
     s.db = db
     b = s.broker
@@ -541,7 +541,7 @@ def test_mcp_stdio(tmp_path, monkeypatch, db):
     async def run():
         params = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "recall.mcp"],
+            args=["-m", "screenleaf_app.mcp"],
             env={"XDG_RUNTIME_DIR": str(tmp_path)},
         )
         async with stdio_client(params) as (read, write):
@@ -572,7 +572,7 @@ def test_mcp_stdio(tmp_path, monkeypatch, db):
 
 
 def test_profiles_and_local_only(db, monkeypatch):
-    from recall import service
+    from screenleaf_app import service
 
     db.configure(dict(level=0, events=True, atspi=True, restore=True))
     assert not any(db.settings[k] for k in ["atspi", "restore", "events"])
@@ -596,7 +596,7 @@ def test_profiles_and_local_only(db, monkeypatch):
 
 
 def test_cloud_budget_and_deletion(db, monkeypatch):
-    from recall import intelligence
+    from screenleaf_app import intelligence
 
     db.configure(dict(level=4, daily=0, cloudEmbed=True))
     monkeypatch.setattr(intelligence, "key", lambda _: "dummy")
@@ -609,7 +609,7 @@ def test_cloud_budget_and_deletion(db, monkeypatch):
 
 
 def test_single_window_privacy(db):
-    from recall.capture import Capture
+    from screenleaf_app.capture import Capture
 
     db.configure(dict(level=0))
     cap = Capture(db, lambda *_: None)

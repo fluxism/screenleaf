@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="recall/ui/mark.svg" width="72" height="72" alt="">
+  <img src="screenleaf_app/ui/mark.svg" width="72" height="72" alt="">
 </p>
 
-<h1 align="center">Recall³</h1>
+<h1 align="center">Screenleaf</h1>
 
 <p align="center">
   <strong>Search your desktop history on KDE Plasma.</strong><br>
-  Version 0.1.0 · Plasma 6 on Wayland · Arch Linux and CachyOS
+  Version 0.1.1 · Plasma 6 on Wayland · Arch Linux and CachyOS
 </p>
 
 <p align="center">
@@ -17,9 +17,9 @@
   <a href="docs/guide.md">User guide</a>
 </p>
 
-Remember the error message but forgot which terminal showed it? Recall³ periodically saves screenshots, reads the text on them and indexes it in an encrypted local archive. Search by phrase, app, project or date, then open the original screen.
+Remember the error message but forgot which terminal showed it? Screenleaf periodically saves screenshots, reads the text on them and indexes it in an encrypted local archive. Search by phrase, app, project or date, then open the original screen.
 
-![Recall³ Home showing six hours of activity and recent screens from Firefox, Penpot and Kate](docs/home.webp)
+![Screenleaf Home showing six hours of activity and recent screens from Firefox, Penpot and Kate](docs/home.webp)
 
 *Screenshots use the demo and its fictional data. Recording, text recognition and search work without a cloud account.*
 
@@ -34,13 +34,13 @@ sudo pacman -S --needed git python uv python-dbus python-gobject python-numpy \
   xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-base \
   sqlcipher tesseract tesseract-data-eng ttf-dejavu curl unzip ffmpeg espeak-ng
 
-git clone https://github.com/fluxism/recall3.git
-cd recall3
+git clone https://github.com/fluxism/screenleaf.git
+cd screenleaf
 ./setup.sh --desktop
-./recall3 --demo
+./screenleaf --demo
 ```
 
-Setup adds Recall³ to the Plasma launcher. Keep the checkout in place. The demo opens 12 sample moments in a temporary archive and never records your desktop.
+Setup adds Screenleaf to the Plasma launcher. Keep the checkout in place. The demo opens 12 sample moments in a temporary archive and never records your desktop.
 
 [Package installation and optional models](docs/guide.md#install) · [Start in the tray at login](docs/guide.md#plasma-controls) · [Upgrading and removal](docs/guide.md#maintenance-and-removal)
 
@@ -65,13 +65,13 @@ Search for `"North Coast"` and open the travel notes. The inspector puts the scr
 ## Record your desktop
 
 > [!IMPORTANT]
-> **Capture all is on by default.** It can save private windows, password prompts and the Recall³ viewer, even while you’re idle. Detection can miss sensitive content. Pause before handling secrets, or turn off **Settings → Collection → Capture all** for filtered capture.
+> **Capture all is on by default.** It can save private windows, password prompts and the Screenleaf viewer, even while you’re idle. Detection can miss sensitive content. Pause before handling secrets, or turn off **Settings → Collection → Capture all** for filtered capture.
 
-1. Close the demo window and launch **Recall³** from Plasma or run `./recall3` without flags. Choose a profile and create an archive passphrase. **There is no recovery key.**
+1. Close the demo window and launch **Screenleaf** from Plasma or run `./screenleaf` without flags. Choose a profile and create an archive passphrase. **There is no recovery key.**
 2. Start with **Local intelligence** for on-device search and 30 days of history. Choose **High privacy** to limit capture to one filtered window.
 3. Click **Start** and select the displays or window in KDE. Open the tray menu to pause, lock the archive or forget the last ten minutes.
 
-![Recall³ first-run setup with Local intelligence selected on the five-level privacy slider](docs/setup.webp)
+![Screenleaf first-run setup with Local intelligence selected on the five-level privacy slider](docs/setup.webp)
 
 **Cloud AI is optional.** Cloud assist and Cloud vision let you review each question before sending it. **All in** can upload sampled screenshots automatically. Use **Settings → Intelligence → Test connection** to check your provider key without sending history.
 
@@ -79,7 +79,7 @@ Search for `"North Coast"` and open the travel notes. The inspector puts the scr
 
 ## Connect an agent
 
-Recall³ includes a read-only Model Context Protocol (MCP) server. An agent can search past screens, compare two moments and cite what it found. It cannot watch your live desktop, type, click or start recording.
+Screenleaf includes a read-only Model Context Protocol (MCP) server. An agent can search past screens, compare two moments and cite what it found. It cannot watch your live desktop, type, click or start recording.
 
 With the Codex CLI installed, run `./setup.sh --agents` and restart your client. Open **Agents** in an unlocked archive to grant access. Registration alone grants nothing.
 
@@ -87,9 +87,9 @@ With the Codex CLI installed, run `./setup.sh --agents` and restart your client.
 
 The first client to query claims the grant. **History window** sets how far back it can look. **Access lifetime** sets how long it can keep reading. Set the history window to **0** for all prior history, or the lifetime to **0** for access without a time limit. New recordings stay outside the grant.
 
-A client can forward results to its own provider, even when Recall³ runs locally. Revoke access in **Agents** or lock the archive to end the grant.
+A client can forward results to its own provider, even when Screenleaf runs locally. Revoke access in **Agents** or lock the archive to end the grant.
 
-[All 11 tools and setup for other clients](docs/guide.md#mcp-and-skill) · [Codex skill](skills/recall-history/SKILL.md)
+[All 11 tools and setup for other clients](docs/guide.md#mcp-and-skill) · [Codex skill](skills/screenleaf-history/SKILL.md)
 
 ## Help and development
 

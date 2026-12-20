@@ -17,7 +17,7 @@ from .store import thumbnail
 def socket_path():
     return (
         Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
-        / "recall3.sock"
+        / "screenleaf.sock"
     )
 
 
@@ -102,7 +102,7 @@ class Broker:
         with self.lock:
             g = self.grant
             if not db or not g or expired(g) or not p.get("session"):
-                raise ValueError("Unlock Recall³ and grant access in Agents")
+                raise ValueError("Unlock Screenleaf and grant access in Agents")
             if not g["session"]:
                 g["session"] = p["session"]
             if g["session"] != p["session"]:

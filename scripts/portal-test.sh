@@ -14,17 +14,17 @@ pipewire >"$HOME/pwlog" 2>&1 &
 pw=$!
 wireplumber >"$HOME/wplog" 2>&1 &
 wp=$!
-kwin_wayland --virtual --output-count 2 --no-lockscreen --no-global-shortcuts --no-kactivities --socket r3-test >"$HOME/log" 2>&1 &
+kwin_wayland --virtual --output-count 2 --no-lockscreen --no-global-shortcuts --no-kactivities --socket screenleaf-test >"$HOME/log" 2>&1 &
 kwin=$!
 trap 'kill $kwin $pw $wp || true; tail -10 "$HOME/log"' EXIT
-export WAYLAND_DISPLAY=r3-test
+export WAYLAND_DISPLAY=screenleaf-test
 dbus-update-activation-environment AT_SPI_BUS_ADDRESS WAYLAND_DISPLAY XDG_RUNTIME_DIR QT_LINUX_ACCESSIBILITY_ALWAYS_ON PIPEWIRE_RUNTIME_DIR
 sleep 1
 .venv/bin/python - <<'PY'
-from recall import capture, service
-from recall.store import *
+from screenleaf_app import capture, service
+from screenleaf_app.store import *
 import subprocess
-assert os.environ["WAYLAND_DISPLAY"]=="r3-test" and os.environ["HOME"].startswith("/tmp/")
+assert os.environ["WAYLAND_DISPLAY"]=="screenleaf-test" and os.environ["HOME"].startswith("/tmp/")
 capture.locked=lambda:False
 store=Store(Path.home()/'a.db','synthetic demo',True)
 store.configure({'screens':True,'interval':2,'captureAll':bool(os.getenv("MULTI"))})

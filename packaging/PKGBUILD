@@ -1,5 +1,5 @@
-pkgname=recall3
-pkgver=0.1.0
+pkgname=screenleaf
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Searchable, encrypted Wayland history for KDE Plasma'
 arch=('x86_64')
@@ -8,15 +8,15 @@ depends=(python uv python-dbus python-gobject python-numpy python-pillow python-
 optdepends=('espeak-ng: read selections' 'ffmpeg: voice queries' 'tesseract-data-eng: English OCR' 'ollama: local answers')
 options=('!strip' '!debug')
 package() {
-    local root="$pkgdir/opt/recall3"
+    local root="$pkgdir/opt/screenleaf"
     install -d "$root" "$pkgdir/usr/bin"
     cd "$startdir/.."
-    cp -r recall scripts browser skills docs packaging/recall3-runner.desktop "$root/"
+    cp -r screenleaf_app scripts browser skills docs packaging/screenleaf-runner.desktop "$root/"
     mkdir -p "$root/packaging"
-    mv "$root/recall3-runner.desktop" "$root/packaging/"
+    mv "$root/screenleaf-runner.desktop" "$root/packaging/"
     find "$root" -type d -name __pycache__ -prune -exec rm -r {} +
-    install -m755 recall3 setup.sh "$root/"
+    install -m755 screenleaf setup.sh "$root/"
     install -m644 LICENSE PLAN.md README.md requirements.lock "$root/"
-    ln -s /opt/recall3/recall3 "$pkgdir/usr/bin/recall3"
-    ln -s /opt/recall3/setup.sh "$pkgdir/usr/bin/recall3-setup"
+    ln -s /opt/screenleaf/screenleaf "$pkgdir/usr/bin/screenleaf"
+    ln -s /opt/screenleaf/setup.sh "$pkgdir/usr/bin/screenleaf-setup"
 }

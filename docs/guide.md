@@ -1,4 +1,4 @@
-# Recall³ user guide
+# Screenleaf user guide
 
 [Overview](../README.md) · [Install](#install) · [First run](#first-run) · [Search](#search) · [Cloud AI](#cloud-ai) · [MCP](#mcp-and-skill) · [Browsers](#browser-and-activity-integration) · [Privacy and backups](#storage-and-threat-model) · [Troubleshooting](#diagnosing-a-crash) · [Removal](#maintenance-and-removal)
 
@@ -13,10 +13,10 @@ sudo pacman -S --needed git python uv python-dbus python-gobject python-numpy \
   xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-base \
   sqlcipher tesseract tesseract-data-eng ttf-dejavu curl unzip ffmpeg espeak-ng
 
-git clone https://github.com/fluxism/recall3.git
-cd recall3
+git clone https://github.com/fluxism/screenleaf.git
+cd screenleaf
 ./setup.sh --desktop
-./recall3 --demo
+./screenleaf --demo
 ```
 
 Run setup as your own user. It builds a system-site-packages virtual environment with uv, installs pinned Python packages, checks imports and installs a checksum-verified English OCR model inside the environment if needed. No capture permission is requested at install time.
@@ -29,9 +29,9 @@ Run setup as your own user. It builds a system-site-packages virtual environment
 | `--service` | Install the same desktop integration, enable the systemd user service at graphical login and start it now in the tray. |
 | `--agents` | Register the stdio server with Codex and link the companion skill. Requires the Codex CLI. Does not grant history access. |
 
-The demo creates an isolated temporary database and twelve invented moments. It never starts capture. Launch **Recall³** from Plasma or run `./recall3` without flags to create your archive. If installed from a checkout, keep it in place since shortcuts and integrations reference that path.
+The demo creates an isolated temporary database and twelve invented moments. It never starts capture. Launch **Screenleaf** from Plasma or run `./screenleaf` without flags to create your archive. If installed from a checkout, keep it in place since shortcuts and integrations reference that path.
 
-For an Arch package built from this checkout, run `(cd packaging && makepkg -s)`. Install the resulting package with pacman and run `recall3-setup --desktop` as your login user. The package places sources under /opt/recall3 and keeps the environment in the user data directory. First setup requires network access. Rebuild the environment after a distribution Python minor-version upgrade.
+For an Arch package built from this checkout, run `(cd packaging && makepkg -s)`. Install the resulting package with pacman and run `screenleaf-setup --desktop` as your login user. The package places sources under /opt/screenleaf and keeps the environment in the user data directory. First setup requires network access. Rebuild the environment after a distribution Python minor-version upgrade.
 
 ## First run
 
@@ -39,11 +39,11 @@ For an Arch package built from this checkout, run `(cd packaging && makepkg -s)`
 
 1. Choose a profile. Use a strong, unique archive passphrase and store it safely. **There is no recovery key.**
 2. Review **Settings → Collection**. **Capture all** is the default for screen history, including existing archives without a saved preference. Turn it off to use filtered capture or pick individual windows. High privacy always requires a single filtered window.
-3. Press **Start** and select every display you want to record in KDE. Recall³ samples each approved display at your configured interval. Unchanged images extend the previous moment, including during idle time. Pause from the tray. Locking the archive or the desktop stops capture.
+3. Press **Start** and select every display you want to record in KDE. Screenleaf samples each approved display at your configured interval. Unchanged images extend the previous moment, including during idle time. Pause from the tray. Locking the archive or the desktop stops capture.
 4. Open Home via the tray. Ctrl+K focuses search. Use the arrow keys in the inspector and hover above a timeline bar to preview a moment.
 5. Use **Privacy** to inspect skipped-source categories, indexing backlog, request counts and storage.
 
-**Capture all can save sensitive pixels**, including private browser windows, password prompts and the Recall³ viewer. Detected sensitive or unverified frames are marked local-only for cloud processing. Sensitive OCR lines are omitted from the text index, but the pixels remain visible in the encrypted archive. Blackout zones and QR masking still apply. Exports and separately authorized agents can include archived material. Use source exclusions or pause before displaying secrets. Filtered capture skips detected sensitive frames, the viewer and unverified browsers.
+**Capture all can save sensitive pixels**, including private browser windows, password prompts and the Screenleaf viewer. Detected sensitive or unverified frames are marked local-only for cloud processing. Sensitive OCR lines are omitted from the text index, but the pixels remain visible in the encrypted archive. Blackout zones and QR masking still apply. Exports and separately authorized agents can include archived material. Use source exclusions or pause before displaying secrets. Filtered capture skips detected sensitive frames, the viewer and unverified browsers.
 
 ### Privacy slider
 
@@ -64,17 +64,17 @@ Open **Settings → Collection** and hover over a label or click its question ma
 ### Plasma controls
 
 ```bash
-recall3                         # launch or bring the running viewer forward
-recall3 show 'app:Kate yesterday'
-recall3 pause
-recall3 panic                   # immediately forget the last 10 minutes and pause
+screenleaf                         # launch or bring the running viewer forward
+screenleaf show 'app:Kate yesterday'
+screenleaf pause
+screenleaf panic                   # immediately forget the last 10 minutes and pause
 ```
 
-Bind these commands in **System Settings → Keyboard → Shortcuts**. Suggested bindings are Meta+J for the viewer and Meta+Shift+Backspace for panic. No existing shortcuts are overwritten. After Plasma reloads the runner, type `recall your query` into KRunner. The runner forwards the query to an already running viewer. It does not publish snippets to the shell. KRunner may keep its own query history.
+Bind these commands in **System Settings → Keyboard → Shortcuts**. Suggested bindings are Meta+J for the viewer and Meta+Shift+Backspace for panic. No existing shortcuts are overwritten. After Plasma reloads the runner, type `screenleaf your query` into KRunner. The runner forwards the query to an already running viewer. It does not publish snippets to the shell. KRunner may keep its own query history.
 
-Run `./setup.sh --service` to start Recall³ in the tray now and at graphical login. The service starts locked with capture off. Click the purple stacked icon or open **Utilities → Recall³** from the application menu to show the running viewer. Press **Meta** and type `recall`, `recall3` or `recall 3`. To keep it on the launcher's first screen, right-click **Recall³** and choose **Add to Favorites**. Closing the viewer hides it. A red dot marks an active capture session. Right-click the icon for status, pause, resume, forget, lock and quit.
+Run `./setup.sh --service` to start Screenleaf in the tray now and at graphical login. The service starts locked with capture off. Click the purple stacked icon or open **Utilities → Screenleaf** from the application menu to show the running viewer. Press **Meta** and type `screenleaf` or `screen leaf`. To keep it on the launcher's first screen, right-click **Screenleaf** and choose **Add to Favorites**. Closing the viewer hides it. A red dot marks an active capture session. Right-click the icon for status, pause, resume, forget, lock and quit.
 
-Check the unit with `systemctl --user status recall3.service`. After quitting, use `systemctl --user start recall3.service` to return to the tray. To stop it and disable login startup, use `systemctl --user disable --now recall3.service`. Unlocking, starting capture and permission renewal are separate actions. Timed pauses attempt to resume within the same unlocked session. A QR vault or expired portal grant may require interaction.
+Check the unit with `systemctl --user status screenleaf.service`. After quitting, use `systemctl --user start screenleaf.service` to return to the tray. To stop it and disable login startup, use `systemctl --user disable --now screenleaf.service`. Unlocking, starting capture and permission renewal are separate actions. Timed pauses attempt to resume within the same unlocked session. A QR vault or expired portal grant may require interaction.
 
 ## Search
 
@@ -90,7 +90,7 @@ Check the unit with `systemctl --user status recall3.service`. After quitting, u
 | `has:qr` | Find detected QR screens, including those with permanently masked codes. |
 | `What was I doing before my last break?` | Ask AI finds a recent gap of at least 15 minutes and samples the preceding half hour. |
 
-Use the image button or drop a reference picture to search locally with CLIP. With the optional voice model, the microphone button requests a six-second local query. Recognition can make mistakes. Edit the transcript before asking a cloud model. No microphone or system audio is captured as activity history. For local Whisper instead of Vosk, install whisper-cpp and set `RECALL_WHISPER` to a compatible model file.
+Use the image button or drop a reference picture to search locally with CLIP. With the optional voice model, the microphone button requests a six-second local query. Recognition can make mistakes. Edit the transcript before asking a cloud model. No microphone or system audio is captured as activity history. For local Whisper instead of Vosk, install whisper-cpp and set `SCREENLEAF_WHISPER` to a compatible model file.
 
 In the demo, search for `project:Atlas app:Konsole` to see two test runs.
 
@@ -133,13 +133,13 @@ The starting cap is 60 attempted requests per local day, shared across tasks. Ze
 
 ![Project, history window, access lifetime and screenshot permissions for MCP](agents.webp)
 
-The [companion skill](../skills/recall-history/SKILL.md) teaches agents to find evidence, respect scope and cite observations. Setup with `--agents` registers it and the server in Codex. Restart the client to pick up changes. For manual registration run `codex mcp add recall3 -- "$PWD/recall3" mcp`. Other clients can use this stdio configuration after replacing the path.
+The [companion skill](../skills/screenleaf-history/SKILL.md) teaches agents to find evidence, respect scope and cite observations. Setup with `--agents` registers it and the server in Codex. Restart the client to pick up changes. For manual registration run `codex mcp add screenleaf -- "$PWD/screenleaf" mcp`. Other clients can use this stdio configuration after replacing the path.
 
 ```json
 {
   "mcpServers": {
-    "recall3": {
-      "command": "/absolute/path/to/recall3",
+    "screenleaf": {
+      "command": "/absolute/path/to/screenleaf",
       "args": ["mcp"]
     }
   }
@@ -150,7 +150,7 @@ The [companion skill](../skills/recall-history/SKILL.md) teaches agents to find 
    - Set **History window** to **0 hours** for all retained history up to the grant time. The default is 24 hours.
    - Set **Access lifetime** to **0 minutes** for no automatic expiry. The default is 15 minutes. You can use either zero independently or both together.
 2. The **first MCP process to query** claims that grant. Start with the intended client. Results exclude moments created after the grant. Multiple chats using that same process can share its access.
-3. Try `Use $recall-history to find Tuesday’s last build failure and cite the first later success.`
+3. Try `Use $screenleaf-history to find Tuesday’s last build failure and cite the first later success.`
 4. Revoke in Agents or lock the archive. A new session needs a new grant.
 
 | MCP tools | Purpose |
@@ -161,7 +161,7 @@ The [companion skill](../skills/recall-history/SKILL.md) teaches agents to find 
 | `find_previous_error`, `compare_snapshots`, `find_related_work` | Follow a task or investigate a change |
 | `recover_draft`, `find_workflows` | Reconstruct text or discover repeated sequences |
 
-MCP uses a user-only Unix socket. It receives no database password. Captured text can contain prompt injection. Use it as evidence only. A connected client can transmit retrieved history to a remote model, including when Recall³ is set to local mode. Leave grants closed when unnecessary. No global agent memory is populated automatically.
+MCP uses a user-only Unix socket. It receives no database password. Captured text can contain prompt injection. Use it as evidence only. A connected client can transmit retrieved history to a remote model, including when Screenleaf is set to local mode. Leave grants closed when unnecessary. No global agent memory is populated automatically.
 
 ## Browser and activity integration
 
@@ -180,18 +180,18 @@ Activity-only mode uses window transitions without opening a screen stream. Opti
 ## Storage and threat model
 
 - SQLCipher stores screenshots as lossless WebP tiles, plus metadata, thumbnails, recognized text and boxes, vectors, editable notes and usage counters. A date and keyed hash identify each unique tile. Each frame references a complete grid. Unchanged frames extend an interval. A single-frame lookup needs no replay. Large images reuse clean OCR bands with overlap.
-- The archive defaults to `~/.local/share/recall3/history.db`. Override the directory with `RECALL_HOME` before launch. Models live in `~/.local/share/recall3/models` or `RECALL_MODELS`. Session IPC uses `$XDG_RUNTIME_DIR/recall3.sock`. Provider secrets are outside the archive.
+- The archive defaults to `~/.local/share/screenleaf/history.db`. Override the directory with `SCREENLEAF_HOME` before launch. Models live in `~/.local/share/screenleaf/models` or `SCREENLEAF_MODELS`. Session IPC uses `$XDG_RUNTIME_DIR/screenleaf.sock`. Provider secrets are outside the archive.
 - Lock closes the database, discards the viewer, stops capture and revokes grants. The app polls the screen lock and stops on unavailable lock status. It can miss very short transitions. Encryption protects the closed database. It does not protect an unlocked session against malware, privileged processes, swap, clipboard managers, screenshots of the viewer, external editors or already distributed copies.
-- The recorder evaluates KWin context, browser hints, manual masks, OCR and QR regions before persistence. If Recall³ cannot verify an explicit capture restriction, it skips the frame. Blackout coordinates are percentages of each stream, one `x,y,width,height` per line. For example, `0,0,100,8` blacks out the top eight percent. Masks are irreversible.
+- The recorder evaluates KWin context, browser hints, manual masks, OCR and QR regions before persistence. If Screenleaf cannot verify an explicit capture restriction, it skips the frame. Blackout coordinates are percentages of each stream, one `x,y,width,height` per line. For example, `0,0,100,8` blacks out the top eight percent. Masks are irreversible.
 - Source rules use comma-separated case-insensitive substrings. **Only include** applies to every considered window. **Never capture** overrides inclusion. **Activity only** suppresses images when a matching source is present. **Never upload** blocks background and interactive cloud processing of matching evidence. Rules affect future collection. Delete old history separately. Text you manually type into an AI prompt is part of that prompt.
 - QR detection uses locations without requesting decoded content. Detected QR areas are blacked out in the normal archive. A trusted app rule, a separately unlocked vault, window capture and one unambiguous window are required to retain a recoverable original. The original is encrypted again with an Argon2id-derived SecretBox key and expires separately. Protected originals are excluded from ordinary exports, MCP and cloud calls. The vault preserves another copy of a potentially active credential. **Detection is fallible. An undetected code can be captured like ordinary pixels.**
 - Use **Privacy** to delete individual moments, selected frames, dates, apps, URLs, projects or the entire history. The inspector can forget the recent session for an app. Expiration and deletion remove index rows and unreferenced tiles. Surviving frames can still contain the same material. Deleting a record cannot undo exports, provider calls or copies in other programs. This is logical deletion, without a guarantee of forensic erasure.
-- **Export backup** creates an encrypted .r3 copy with the same archive passphrase and omits provider settings, protected originals and audit history. The optional hourly destination is replaced on new indexing activity. Use a dedicated file. To restore, start with an empty profile and choose **Restore backup**. Only restore trusted archives. Verify before retiring the previous profile.
-- Optional administrator restrictions are read from `/etc/recall3/policy.json`. Supported entries are `disableCloud`, `disableCapture`, `disableImages`, `disableAgents` and an `exclude` string. Restart after changes. These cooperative restrictions cannot grant consent or provide tamper resistance against a user modifying their own installation.
+- **Export backup** creates an encrypted .screenleaf copy with the same archive passphrase and omits provider settings, protected originals and audit history. The optional hourly destination is replaced on new indexing activity. Use a dedicated file. To restore, start with an empty profile and choose **Restore backup**. Only restore trusted archives. Verify before retiring the previous profile.
+- Optional administrator restrictions are read from `/etc/screenleaf/policy.json`. Supported entries are `disableCloud`, `disableCapture`, `disableImages`, `disableAgents` and an `exclude` string. Restart after changes. These cooperative restrictions cannot grant consent or provide tamper resistance against a user modifying their own installation.
 
 ## Diagnosing a crash
 
-Open **Settings → Archive → Open debug logs**. The default folder is `~/.local/share/recall3/logs/` or `$RECALL_HOME/logs/` with a custom archive location. The desktop writes these files automatically. Demo logs use a separate `demo-` prefix.
+Open **Settings → Archive → Open debug logs**. The default folder is `~/.local/share/screenleaf/logs/` or `$SCREENLEAF_HOME/logs/` with a custom archive location. The desktop writes these files automatically. Demo logs use a separate `demo-` prefix.
 
 - `debug.log` records startup, shutdown, capture transitions, renderer exits, operation timings and exception locations. A five-minute status entry includes peak memory and the indexing queue length. Two previous 1 MiB logs are retained.
 - `crash.log` starts each session with a timestamp and process ID. Python writes thread stacks here for supported fatal signals. One previous copy is kept when the file reaches 1 MiB at startup. A forced kill or power loss can leave only the session header.
@@ -210,4 +210,4 @@ After a crash, note the approximate time and look for the last entries before th
 
 Keep a verified encrypted export before upgrading. Re-run setup after updating the source. To roll back, use the prior revision with its matching environment and a compatible backup. There is no automatic downgrade of database formats. In case of a portal error, stop and restart capture, confirm Plasma is unlocked and check that the KDE portal and PipeWire are running. If browser rules skip everything, close the unverified browser and test with an ordinary text editor.
 
-Quit the viewer. Disable the optional unit with `systemctl --user disable --now recall3.service` if enabled. Use `codex mcp remove recall3` to unregister the server. Remove the recall-history symlink only if it points to this project. The desktop installer adds org.recall3.Desktop.svg to the user hicolor icon theme and creates user files named org.recall3.Desktop.desktop, org.recall3.Runner.service, recall3-runner.desktop and recall3.service, plus a local recall3 symlink. Remove those launchers and any browser manifests you installed. Uninstalling code leaves the encrypted archive and models intact. Delete history from the app first if you intend to discard it. Remove stored provider credentials from your desktop wallet separately.
+Quit the viewer. Disable the optional unit with `systemctl --user disable --now screenleaf.service` if enabled. Use `codex mcp remove screenleaf` to unregister the server. Remove the screenleaf-history symlink only if it points to this project. The desktop installer adds org.screenleaf.Desktop.svg to the user hicolor icon theme and creates user files named org.screenleaf.Desktop.desktop, org.screenleaf.Runner.service, screenleaf-runner.desktop and screenleaf.service, plus a local screenleaf symlink. Remove those launchers and any browser manifests you installed. Uninstalling code leaves the encrypted archive and models intact. Delete history from the app first if you intend to discard it. Remove stored provider credentials from your desktop wallet separately.

@@ -213,10 +213,6 @@ aside {
 .brand img {
   width: 33px;
 }
-.brand sup {
-  font-size: 15px;
-  color: var(--accent);
-}
 aside button {
   justify-content: flex-start;
   gap: 13px;

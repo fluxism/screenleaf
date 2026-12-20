@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 tmp = tempfile.TemporaryDirectory()
-os.environ["RECALL_HOME"] = tmp.name
+os.environ["SCREENLEAF_HOME"] = tmp.name
 sys.argv.append("--demo")
 
-from recall.app import QApplication, Window
+from screenleaf_app.app import QApplication, Window
 
 app = QApplication(sys.argv)
 w = Window(True)
@@ -40,11 +40,11 @@ def wait(test):
 
 
 def snap(name):
-    if os.getenv("R3_SCREENSHOTS"):
+    if os.getenv("SCREENLEAF_SCREENSHOTS"):
         for _ in range(40):
             app.processEvents()
             time.sleep(.015)
-        w.view.grab().save(os.path.join(os.environ["R3_SCREENSHOTS"], name + ".png"))
+        w.view.grab().save(os.path.join(os.environ["SCREENLEAF_SCREENSHOTS"], name + ".png"))
 
 
 def click(selector):
@@ -72,7 +72,7 @@ snap("browser")
 click("[data-act=close]")
 js("S.browserConnected = true; S.windowStream = true; state()")
 wait("document.querySelector('#firstMoment').innerText.includes('minimized')")
-js("S.state = 'Recall³ visible'; state()")
+js("S.state = 'Screenleaf visible'; state()")
 wait("document.querySelector('#firstMoment [data-act=hide]')")
 js("S.state = 'Paused'; S.capturing = false; state()")
 wait("document.querySelector('#firstMoment [data-act=start]')")
@@ -107,7 +107,7 @@ for name, selector in [
     wait("document.querySelector(" + repr(selector) + ")")
     if name == "Settings":
         check_help("#view input, #view textarea, #view select, #view button")
-        with patch("recall.app.QDesktopServices") as desktop:
+        with patch("screenleaf_app.app.QDesktopServices") as desktop:
             click("[data-act=logs]")
             desktop.openUrl.assert_called_once()
             assert desktop.openUrl.call_args.args[0].toLocalFile() == str(Path(tmp.name) / "logs")

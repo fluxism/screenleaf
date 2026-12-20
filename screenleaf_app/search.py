@@ -17,7 +17,7 @@ from rapidfuzz.process import extractOne
 
 from .store import FIELDS, index_text
 
-MODELS = Path(os.getenv("RECALL_MODELS", Path.home() / ".local/share/recall3/models"))
+MODELS = Path(os.getenv("SCREENLEAF_MODELS", Path.home() / ".local/share/screenleaf/models"))
 
 
 def models_ready():

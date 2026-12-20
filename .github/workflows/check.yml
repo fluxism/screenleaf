@@ -1,4 +1,4 @@
-name: Validate Recall3
+name: Validate Screenleaf
 on: [push, pull_request]
 permissions:
   contents: read
@@ -10,4 +10,4 @@ jobs:
       - run: pacman -Syu --noconfirm git python uv python-dbus python-gobject python-numpy python-pillow python-pynacl python-rapidfuzz python-onnxruntime-cpu python-qrcode python-secretstorage pyside6 qt6-webengine gst-plugin-pipewire gst-plugins-base sqlcipher tesseract tesseract-data-eng ttf-dejavu curl unzip python-pytest nodejs
       - uses: actions/checkout@v4
       - run: ./setup.sh
-      - run: node --check recall/ui/main.js && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q
+      - run: node --check screenleaf_app/ui/main.js && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q

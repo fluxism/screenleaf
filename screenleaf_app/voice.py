@@ -21,7 +21,7 @@ def transcribe(data):
 
 def listen():
     exe = shutil.which("whisper-cli")
-    model = os.environ.get("RECALL_WHISPER")
+    model = os.environ.get("SCREENLEAF_WHISPER")
     if not (exe and model) and not (MODELS / "vosk-model-small-en-us-0.15").is_dir():
         raise ValueError("Run scripts/models.sh to enable local voice recognition")
     cmd = [

@@ -26,7 +26,7 @@ from .store import capture_all
 PORTAL = "org.freedesktop.portal.Desktop"
 ROOT = "/org/freedesktop/portal/desktop"
 CAST = "org.freedesktop.portal.ScreenCast"
-IFACE = "org.recall3.Context"
+IFACE = "org.screenleaf.Context"
 
 
 def token():
@@ -151,7 +151,7 @@ class Capture:
             if not self.once and msg in (
                 "Unverified workspace",
                 "Unverified browser",
-                "Recall³ visible",
+                "Screenleaf visible",
                 "Sensitive window",
                 "Sensitive text",
                 "Source rules",
@@ -200,13 +200,13 @@ class Capture:
             self.receiver = Context(self)
             if self.cfg["atspi"] and self.cfg["events"] and not self.once:
                 self.helper = subprocess.Popen(
-                    [sys.executable, "-m", "recall.activity"]
+                    [sys.executable, "-m", "screenleaf_app.activity"]
                 )
             scripting = dbus.Interface(
                 self.bus.get_object("org.kde.KWin", "/Scripting"),
                 "org.kde.kwin.Scripting",
             )
-            self.script = "recall3-context"
+            self.script = "screenleaf-context"
             if scripting.isScriptLoaded(self.script):
                 scripting.unloadScript(self.script)
             idx = scripting.loadScript(

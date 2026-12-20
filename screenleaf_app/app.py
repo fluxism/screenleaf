@@ -28,7 +28,7 @@ from .privacy import safeurl
 from .service import Service, image_data
 
 UI = Path(__file__).with_name("ui")
-DESKTOP_ID = "org.recall3.Desktop"
+DESKTOP_ID = "org.screenleaf.Desktop"
 # Never include an arbitrary renderer-supplied string in the diagnostic log.
 LOGGED_OPERATIONS = frozenset(
     "start stop unlock lock config restore testConnection list detail reindex "
@@ -118,7 +118,7 @@ class Bridge(QObject):
 class Window(QMainWindow):
     def __init__(self, demo):
         super().__init__()
-        self.setWindowTitle("Recall³")
+        self.setWindowTitle("Screenleaf")
         self.resize(1420, 920)
         self.setMinimumSize(850, 640)
         self.setWindowIcon(QIcon.fromTheme(DESKTOP_ID, QIcon(str(UI / "mark.svg"))))
@@ -156,9 +156,9 @@ class Window(QMainWindow):
         self.recording_icon = recording_icon(self.windowIcon())
         self.tray_state = None
         self.menu = QMenu()
-        self.status_action = self.menu.addAction("Recall³")
+        self.status_action = self.menu.addAction("Screenleaf")
         self.status_action.setEnabled(False)
-        self.menu.addAction("Open Recall³", self.front)
+        self.menu.addAction("Open Screenleaf", self.front)
         self.menu.addSeparator()
         self.pause_action = self.menu.addAction("Pause", self.s.stop)
         self.resume_action = self.menu.addAction(
@@ -230,7 +230,7 @@ class Window(QMainWindow):
         if self.tray_state == (active, unlocked, status):
             return
         self.tray_state = (active, unlocked, status)
-        label = "Recall³ · " + status
+        label = "Screenleaf · " + status
         self.status_action.setText(label)
         self.tray.setToolTip(label)
         self.tray.setIcon(self.recording_icon if active else self.windowIcon())
@@ -322,8 +322,8 @@ def main():
     diagnostics.start(demo)
     log.info("initializing Qt %s background=%s", qVersion(), background)
     app = QApplication(sys.argv)
-    app.setApplicationName("recall3")
-    app.setApplicationDisplayName("Recall³")
+    app.setApplicationName("screenleaf")
+    app.setApplicationDisplayName("Screenleaf")
     app.setDesktopFileName(DESKTOP_ID)
     app.setWindowIcon(QIcon.fromTheme(DESKTOP_ID, QIcon(str(UI / "mark.svg"))))
     app.setQuitOnLastWindowClosed(demo)

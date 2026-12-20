@@ -10,9 +10,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PIL import ImageChops, ImageDraw
 
-from recall.demo import render, samples
-from recall.search import embed, models_ready, search
-from recall.store import Store, binary
+from screenleaf_app.demo import render, samples
+from screenleaf_app.search import embed, models_ready, search
+from screenleaf_app.store import Store, binary
 
 
 def frames(kind):

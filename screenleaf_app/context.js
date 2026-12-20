@@ -35,9 +35,9 @@ function report() {
     })),
   };
   callDBus(
-    "org.recall3.Context",
+    "org.screenleaf.Context",
     "/Context",
-    "org.recall3.Context",
+    "org.screenleaf.Context",
     "Report",
     JSON.stringify(context),
     function (again) {

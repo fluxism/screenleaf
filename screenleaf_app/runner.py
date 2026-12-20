@@ -17,9 +17,9 @@ class Runner(dbus.service.Object):
         "org.kde.krunner1", in_signature="s", out_signature="a(sssuda{sv})"
     )
     def Match(self, q):
-        if not q.lower().startswith("recall "):
+        if not q.lower().startswith("screenleaf "):
             return []
-        return [(q[7:], "Search in Recall³", "edit-find", 100, 1.0, {})]
+        return [(q.partition(" ")[2], "Search in Screenleaf", "edit-find", 100, 1.0, {})]
 
     @dbus.service.method("org.kde.krunner1", in_signature="ss")
     def Run(self, q, _):
@@ -29,6 +29,6 @@ class Runner(dbus.service.Object):
 if __name__ == "__main__":
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     runner = Runner(
-        dbus.service.BusName("org.recall3.Runner", bus=dbus.SessionBus()), "/runner"
+        dbus.service.BusName("org.screenleaf.Runner", bus=dbus.SessionBus()), "/runner"
     )
     GLib.MainLoop().run()

@@ -17,7 +17,7 @@ from nacl.secret import SecretBox
 from nacl.utils import random
 from PIL import Image
 
-ROOT = Path(os.getenv("RECALL_HOME", Path.home() / ".local/share/recall3"))
+ROOT = Path(os.getenv("SCREENLEAF_HOME", Path.home() / ".local/share/screenleaf"))
 TILE = 256
 DEFAULT = dict(
     level=1,
@@ -128,7 +128,7 @@ class Store:
         self.db.row_factory = sql.Row
         try:
             self.key = password.encode().hex()
-            self.db.execute("pragma key='r3" + self.key + "'")
+            self.db.execute("pragma key='screenleaf" + self.key + "'")
             if not self.db.execute("pragma cipher_version").fetchone():
                 raise RuntimeError("SQLCipher required")
             self.db.execute("pragma temp_store=memory")
@@ -368,8 +368,8 @@ class Store:
     def export(self, target):
         # Export a consistent encrypted snapshot, stripped of protected content and settings.
         target = Path(target)
-        if target.resolve() == self.path.resolve() or target.suffix != ".r3":
-            raise ValueError("Choose a different .r3 file")
+        if target.resolve() == self.path.resolve() or target.suffix != ".screenleaf":
+            raise ValueError("Choose a different .screenleaf file")
         import tempfile
 
         with tempfile.TemporaryDirectory(dir=target.parent) as temp:
@@ -377,7 +377,7 @@ class Store:
             shutil.copyfile(self.path, tmp)
             c = sql.connect(str(tmp))
             try:
-                c.execute("pragma key='r3" + self.key + "'")
+                c.execute("pragma key='screenleaf" + self.key + "'")
                 c.executescript(
                     "pragma secure_delete=on;delete from config where k!='salt';delete from audit;update moments set qr=null;vacuum;"
                 )

@@ -62,10 +62,10 @@ def eligible(context, cfg, browsers=(), *, whole_display=False):
     for w in context.get("windows", []):
         if w.get("hidden") and not context.get("window_stream"):
             continue
-        # A project directory named "recall3" in a terminal is not the viewer.
+        # A project directory named "screenleaf" in a terminal is not the viewer.
         if (
-            w["app"].casefold() in ("recall3", "org.recall3.desktop")
-            or w["title"] == "Recall³"
+            w["app"].casefold() in ("screenleaf", "org.screenleaf.desktop")
+            or w["title"] == "Screenleaf"
         ):
             viewer = True
             if not whole_display:
@@ -125,7 +125,7 @@ def eligible(context, cfg, browsers=(), *, whole_display=False):
                 action=context.get("action", ""),
             )
     if viewer and not whole_display:
-        raise ValueError("Recall³ visible")
+        raise ValueError("Screenleaf visible")
     if not active:
         if unrestricted:
             return dict(app="Screen", tags="local-only")

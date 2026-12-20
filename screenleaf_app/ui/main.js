@@ -24,7 +24,7 @@ const toggle = (id, name, on) => {
   const label = `<label class="toggle"><input type="checkbox" id="${id}" ${on ? "checked" : ""}>${e(name)}</label>`;
   return settingHelp[id] ? helpLabel(id, name, label) : label;
 };
-const brand = `<div class="brand"><img src="mark.svg" alt=""><span>Recall<sup>3</sup></span></div>`;
+const brand = `<div class="brand"><img src="mark.svg" alt=""><span>Screenleaf</span></div>`;
 const fmt = (t, opts) => new Date(t * 1000).toLocaleString("en-US", opts),
   time = (t) => fmt(t, { hour: "numeric", minute: "2-digit" }),
   day = (t) => fmt(t, { weekday: "short", month: "short", day: "numeric" }),
@@ -129,7 +129,7 @@ function slider(n, help = false) {
 }
 function auth() {
   let create = !S.exists;
-  root.innerHTML = `<section class="setup"><div class="stack">${brand}<h1>${create ? "How much should Recall³ remember?" : "Welcome back."}</h1>${create ? slider(1) : "<p>Unlock your encrypted desktop history.</p>"}<div class="${create ? "cols" : ""}">${field("password", "Archive passphrase", "", "password", "At least 10 characters")}${create ? field("repeat", "Confirm passphrase", "", "password") : ""}</div>
+  root.innerHTML = `<section class="setup"><div class="stack">${brand}<h1>${create ? "How much should Screenleaf remember?" : "Welcome back."}</h1>${create ? slider(1) : "<p>Unlock your encrypted desktop history.</p>"}<div class="${create ? "cols" : ""}">${field("password", "Archive passphrase", "", "password", "At least 10 characters")}${create ? field("repeat", "Confirm passphrase", "", "password") : ""}</div>
 <small>${create ? "Your passphrase cannot be recovered. Recording starts only when you press Start and grant permission." : "Your passphrase stays on this device."}</small>
 <div class="row wrap">${btn("unlock", "lock-keyhole", create ? "Create archive" : "Unlock", "primary")}${btn("demo", "images", "Explore sample history", "btn")}${create ? btn("restore", "upload", "Restore backup", "mini") : ""}${btn("quit", "x", "Quit", "right mini")}</div></div></section>`;
   $("#password").focus();
@@ -157,7 +157,7 @@ actions.demo = async () => {
 actions.restore = () =>
   modal(
     "Restore encrypted archive",
-    `<div class="stack">${field("file", "Absolute path to .r3 file")}${field("pw", "Backup passphrase", "", "password")}${btn("doRestore", "upload", "Restore", "primary")}</div>`,
+    `<div class="stack">${field("file", "Absolute path to .screenleaf file")}${field("pw", "Backup passphrase", "", "password")}${btn("doRestore", "upload", "Restore", "primary")}</div>`,
   );
 actions.doRestore = async () => {
   await call("restore", { path: $("#file").value, password: $("#pw").value });
@@ -275,7 +275,7 @@ function empty(title, sub) {
     : S.demo
       ? btn("go", "play", "Browse history", "btn", "Home")
       : S.capturing
-        ? btn("hide", "panel-left", "Hide Recall³")
+        ? btn("hide", "panel-left", "Hide Screenleaf")
         : btn("start", "play", "Choose sources");
   return `<div class="panel section empty">${icon("layers-3")}<h2>${e(title)}</h2><p>${e(sub)}</p>${action}</div>`;
 }
@@ -292,20 +292,20 @@ function firstMoment() {
       ? "A companion is connected, but it can’t verify every browser window. Switch each one to a fully loaded, ordinary webpage with a distinct title."
       : "No browser companion is reporting. Set one up to record ordinary webpages.";
     const alternative = S.windowStream
-      ? "For window capture, even minimized browsers are checked. Close unverified browser windows and hide Recall³ to record other apps."
-      : "To record other apps, minimize all browser windows and hide Recall³. Capture resumes automatically.";
+      ? "For window capture, even minimized browsers are checked. Close unverified browser windows and hide Screenleaf to record other apps."
+      : "To record other apps, minimize all browser windows and hide Screenleaf. Capture resumes automatically.";
     return `<div class="panel section empty">${icon("shield-check")}<h2>A browser is blocking capture</h2><p>${reason}</p><p>${alternative}</p>
-      <div class="row wrap">${btn("browserHelp", "globe", "Browser setup", "primary")}${btn("hide", "panel-left", "Hide Recall³")}</div></div>`;
+      <div class="row wrap">${btn("browserHelp", "globe", "Browser setup", "primary")}${btn("hide", "panel-left", "Hide Screenleaf")}</div></div>`;
   }
   if (S.state === "Waiting for KDE")
     return empty(S.state, S.captureAll ? "Select all your displays in the KDE sharing dialog." : "Approve a source in the KDE sharing dialog.");
-  if (S.state === "Recall³ visible")
-    return empty("Hide Recall³ to start saving moments", "The viewer is excluded from capture. You can reopen it from the system tray.");
+  if (S.state === "Screenleaf visible")
+    return empty("Hide Screenleaf to start saving moments", "The viewer is excluded from capture. You can reopen it from the system tray.");
   if (S.captureAll)
     return empty(S.state, S.state === "Source rules" || S.state === "Fullscreen"
       ? "A source rule is blocking capture. Review your exclusions in Settings."
-      : "Recall³ saves the full area of each shared display. Your first saved moment will appear here.");
-  return empty(S.state, "Hide Recall³ and work in an allowed app. Your first saved moment will appear here.");
+      : "Screenleaf saves the full area of each shared display. Your first saved moment will appear here.");
+  return empty(S.state, "Hide Screenleaf and work in an allowed app. Your first saved moment will appear here.");
 }
 function strip(data, mon = "", hrs = 24, to = Date.now() / 1000) {
   let N = 84,
@@ -861,7 +861,7 @@ actions.submit = async () => {
 };
 
 const settingHelp = {
-  level: "Choose how much Recall³ collects and whether it can use cloud AI. Moving this slider resets History days, Sampling interval and App and window context. You can adjust them before saving.",
+  level: "Choose how much Screenleaf collects and whether it can use cloud AI. Moving this slider resets History days, Sampling interval and App and window context. You can adjust them before saving.",
   captureAll: "Record the displays you select in KDE, even when idle or viewing private windows. Turn this off to choose individual windows or skip sensitive screens. Requires Screenshots and OCR.",
   screens: "Save images and make the words on them searchable. For an activity log without pictures, turn this off and leave App and window context on.",
   events: "Save the app name, window title and verified web address with your activity. Turn this off to omit those details. They may still appear in screenshots.",
@@ -880,23 +880,23 @@ const settingHelp = {
   localVision: "Enter an installed Ollama model that can read images. You need it to ask about screenshots locally. Leave it blank if you only ask text questions.",
   endpoint: "The HTTPS address that receives your key and cloud requests. For OpenAI use https://api.openai.com/v1. Only enter a provider you trust.",
   model: "Enter the exact model name your provider uses for text answers. Questions with screenshots use the Vision and OCR model instead.",
-  vision: "Choose a cloud model that accepts images. Recall³ uses it for questions with screenshots and for automatic image descriptions in All in.",
+  vision: "Choose a cloud model that accepts images. Screenleaf uses it for questions with screenshots and for automatic image descriptions in All in.",
   daily: "Limit cloud requests per day, including automatic uploads and connection tests. The count resets at local midnight. Set 0 to block all cloud requests.",
   visionGap: "Minimum wait between automatic uploads in the All in profile. For example, 120 means two minutes. Images and text can each use a request. This leaves local recording speed unchanged.",
   costs: "Enter the price per million tokens for input first, then output. For example, 2,8 means $2 for input and $8 for output. This only estimates costs in Privacy. Use 0,0 to skip estimates.",
-  apiKey: "Saving stores this key in your desktop keyring for the displayed address. Leave blank to keep your current key. If you set OPENAI_API_KEY, Recall³ uses it first for regular OpenAI requests.",
+  apiKey: "Saving stores this key in your desktop keyring for the displayed address. Leave blank to keep your current key. If you set OPENAI_API_KEY, Screenleaf uses it first for regular OpenAI requests.",
   qrTrust: "Leave blank to keep detected QR codes masked only. To keep a recoverable copy, enter trusted app names, enable app context and capture a single window with a separate vault passphrase.",
   qrDays: "How long to keep a recoverable QR original, from 1 to 365 days. After expiry, only the masked image remains if the moment is still in your history.",
   allow: "Only record when every checked window matches a name, title or web address on this list. For example, enter Firefox, Kate to allow either app. Leave blank to allow all sources that pass the other rules.",
   exclude: "Skip the entire capture when any checked window matches. For example, enter banking, example.com to skip titles or addresses containing either phrase. Leave blank for no extra exclusions.",
   eventsOnly: "Skip screenshots when any window matches. Enter app names such as Slack, Discord. Enable App and window context to keep an activity log for those apps.",
-  localOnly: "Keep matching moments out of Recall³ cloud AI requests while still recording them. Matches can include text on the screen. This rule does not restrict exports or agent grants.",
+  localOnly: "Keep matching moments out of Screenleaf cloud AI requests while still recording them. Matches can include text on the screen. This rule does not restrict exports or agent grants.",
   zones: "Permanently cover parts of each screenshot before reading or saving it. Enter left, top, width and height as percentages from the top left. For example, 0,0,100,8 hides the top 8%. Leave blank for no masks.",
-  autoExport: "Enter a full path such as /home/you/Backups/history.r3. While indexing, Recall³ replaces that file at most once an hour with an encrypted copy. Leave blank to turn off automatic backups.",
+  autoExport: "Enter a full path such as /home/you/Backups/history.screenleaf. While indexing, Screenleaf replaces that file at most once an hour with an encrypted copy. Leave blank to turn off automatic backups.",
   auth: "Confirm this change with the passphrase you use to unlock your archive. Your passphrase stays the same.",
   scope: "Limit the agent to one project by entering its full name. Capitalization does not matter. Leave blank to include all projects.",
   hours: "How far back an agent can look from the moment you grant access. Enter 24 for the past day or 0 for all prior history. New recordings stay outside this grant.",
-  minutes: "How long the agent can keep reading. Enter 0 for no time limit. You can still revoke access, lock the archive or quit Recall³ to end the grant.",
+  minutes: "How long the agent can keep reading. Enter 0 for no time limit. You can still revoke access, lock the archive or quit Screenleaf to end the grant.",
   images: "Let the agent request smaller copies of recorded screenshots. These can contain sensitive details. Protected QR originals stay private.",
 };
 
@@ -971,7 +971,7 @@ const cfgFields = {
   daily: "Daily cloud request cap",
   visionGap: "Automatic upload gap · seconds",
   costs: "Input,output USD per million tokens",
-  autoExport: "Hourly encrypted copy · absolute .r3 path",
+  autoExport: "Hourly encrypted copy · absolute .screenleaf path",
   qrTrust: "Trusted apps for QR originals",
   qrDays: "Protected expiry · days",
   allow: "Only include matching sources",
@@ -1042,11 +1042,11 @@ function settings(extra = "") {
       .join(
         "",
       )}</div><div class="setting">${helpLabel("zones", "Blackout zones · x,y,width,height in percent, one per line")}<textarea id="zones" placeholder="0,0,100,8">${e(c.zones)}</textarea></div><small>QR originals require a separate passphrase at start. Unrecognized QR codes and sensitive text can escape detection.</small></div>
-<div class="panel stack"><h2>Archive</h2>${field("autoExport", cfgFields.autoExport, c.autoExport)}<small>The hourly copy replaces that file while indexing new moments. The archive passphrase is required to restore it. Protected originals are omitted.</small><div class="row wrap">${btn("export", "download", "Export backup")}${btn("reindex", "refresh-cw", "Rebuild missing vectors")}${btn("logs", "folder-kanban", "Open debug logs")}${btn("quit", "x", "Quit Recall³")}</div></div>
+<div class="panel stack"><h2>Archive</h2>${field("autoExport", cfgFields.autoExport, c.autoExport)}<small>The hourly copy replaces that file while indexing new moments. The archive passphrase is required to restore it. Protected originals are omitted.</small><div class="row wrap">${btn("export", "download", "Export backup")}${btn("reindex", "refresh-cw", "Rebuild missing vectors")}${btn("logs", "folder-kanban", "Open debug logs")}${btn("quit", "x", "Quit Screenleaf")}</div></div>
 <div class="panel stack">${S.demo ? "Sample settings are temporary." : field("auth", "Confirm archive passphrase", "", "password")}${btn("saveConfig", "check", "Save settings", "primary")}</div></div>`;
   bindHelp({
     testConnection: "Check whether your key can list models at this address. This uses one cloud request and sends no history. Individual models may require additional access.",
-    browserHelp: "Connect a browser extension so Recall³ can check active tab titles and addresses against your source rules.",
+    browserHelp: "Connect a browser extension so Screenleaf can check active tab titles and addresses against your source rules.",
     export: "Save an encrypted copy of your history to a file you choose. You need your archive passphrase to restore it. Settings, provider keys and protected QR originals are excluded.",
     reindex: "Fill in missing local search data so you can find similar text and images in older moments. Requires the local search models. Nothing is uploaded.",
     logs: "Open the local folder with app events and crash reports. These files are outside the encrypted archive. Review them before sharing.",
@@ -1068,7 +1068,7 @@ function privacy() {
     `<div class="cols section"><div class="panel stack"><h2>${levels[c.level][0]}</h2><p>${levels[c.level][1]}</p><div>${e(S.state)} · ${S.backlog} jobs queued</div><small>${e(S.error)}</small>${btn("go", "sliders-horizontal", "Edit rules", "btn", "Settings")}</div>
 <div class="panel stack"><h2>${bytes(S.size)} stored</h2><small>${S.oldest ? "Since " + day(S.oldest) : "No history"} · limit ${c.gib} GiB / ${c.days} days</small><p>${S.oldest && Date.now() / 1000 - S.oldest >= 86400 ? "Projected retention at current usage: " + Math.min(c.days, Math.round((((c.gib * 2 ** 30) / S.size) * (Date.now() / 1000 - S.oldest)) / 86400)) + " days" : "Usage estimates appear after 24 hours."}</p>${btn("export", "download", "Export encrypted archive")}</div></div>
 <div class="panel section stack"><h2>Today’s activity log</h2>${u.map((r) => `<div class="row spread"><b>${e(r.kind)}</b><small>${r.n} events · ${bytes(r.bytes)} · ${r.i + r.o} tokens</small></div>`).join("") || "<p>No recorded requests.</p>"}<small>${cost ? "Estimated $" + cost.toFixed(4) : "Enter token rates in Settings for cost estimates."}</small></div>
-<div class="panel section stack"><h2>Delete history</h2><p>This also removes related local text, notes and vectors. It cannot recall previous exports or cloud requests.</p><div class="row wrap">${[10, 60, 1440].map((v) => btn("forget", "trash-2", v + " min", "danger", v)).join("")}${btn("forget", "archive", "All history", "danger", "all")}</div>
+<div class="panel section stack"><h2>Delete history</h2><p>This also removes related local text, notes and vectors. It cannot undo previous exports or cloud requests.</p><div class="row wrap">${[10, 60, 1440].map((v) => btn("forget", "trash-2", v + " min", "danger", v)).join("")}${btn("forget", "archive", "All history", "danger", "all")}</div>
 <div class="cols">${field("since", "From", "", "date")}${field("until", "Before", "", "date")}</div>${btn("forget", "calendar-days", "Delete date range", "btn", "range")}
 <div class="row"><select id="delField"><option>app</option><option>project</option><option>url</option></select><input id="exact" placeholder="Exact value">${btn("forget", "trash-2", "Delete", "danger", "source")}</div></div>`;
 }
@@ -1084,9 +1084,9 @@ function grantStatus() {
 function agents() {
   $("#view").innerHTML =
     heading("Agents", "The inverse of computer-use MCPs.") +
-    `<div class="panel level section"><h2>Look back without taking control.</h2><p>Recall³ exposes historical observations through eleven read-only tools. An agent can find a screen you saw last week. It cannot watch your current screen, click, type, or start capture.</p><div class="row wrap" id="grantStatus">${grantStatus()}</div></div>
+    `<div class="panel level section"><h2>Look back without taking control.</h2><p>Screenleaf exposes historical observations through eleven read-only tools. An agent can find a screen you saw last week. It cannot watch your current screen, click, type, or start capture.</p><div class="row wrap" id="grantStatus">${grantStatus()}</div></div>
 <div class="panel stack section"><h2>Grant read access</h2><p>The first MCP client to query gets this grant. It can read only moments recorded before you grant access and may forward them to its model. Revoking access or locking the archive ends even a grant with no expiry.</p><div class="cols">${field("scope", "Exact project · blank for all")}${field("hours", "History window · hours · 0 for all history", 24, "number")}${field("minutes", "Access lifetime · minutes · 0 for no expiry", 15, "number")}${field("auth", "Archive passphrase", "", "password")}</div>${toggle("images", "Also allow masked screenshot previews", false)}${btn("grant", "key-round", "Grant read access", "primary")}</div>
-<div class="panel section"><h2>Connect Codex</h2><p>Run from the project directory and restart the client. Use the accompanying $recall-history skill.</p><div class="code">codex mcp add recall3 -- "$PWD/recall3" mcp</div></div>`;
+<div class="panel section"><h2>Connect Codex</h2><p>Run from the project directory and restart the client. Use the accompanying $screenleaf-history skill.</p><div class="code">codex mcp add screenleaf -- "$PWD/screenleaf" mcp</div></div>`;
   bindHelp();
 }
 actions.grant = async () => {
@@ -1174,7 +1174,7 @@ actions.reindex = async () => {
 actions.export = () =>
   modal(
     "Export encrypted archive",
-    `<div class="stack">${field("file", "Absolute destination · .r3")}<small>Replaces the destination. Use the same archive passphrase to restore. Provider keys, settings and protected images are excluded.</small>${btn("doExport", "download", "Write backup", "primary")}</div>`,
+    `<div class="stack">${field("file", "Absolute destination · .screenleaf")}<small>Replaces the destination. Use the same archive passphrase to restore. Provider keys, settings and protected images are excluded.</small>${btn("doExport", "download", "Write backup", "primary")}</div>`,
   );
 actions.doExport = async () => {
   await call("export", { path: $("#file").value });
@@ -1232,7 +1232,7 @@ actions.browserHelp = () =>
   modal(
     "Browser setup",
     `<div class="stack"><div>Capture all can save unverified browsers locally without a companion unless a source rule needs verification. Filtered capture requires a verified page in each browser window.</div>
-    <small>The companion sends active tab titles and web addresses to Recall³ during capture. It omits URL queries and fragments, but they may still appear in screenshots and OCR. Leave private browsing access off.</small>
+    <small>The companion sends active tab titles and web addresses to Screenleaf during capture. It omits URL queries and fragments, but they may still appear in screenshots and OCR. Leave private browsing access off.</small>
     ${S.config.level === 4 ? "<small>All in can automatically upload screened screenshots to your provider.</small>" : ""}
     <label>Browser<select id="browser"><option value="chrome">Google Chrome</option><option value="chromium">Chromium</option><option value="brave">Brave</option><option value="firefox">Firefox</option></select></label>
     <small>Register the local bridge for this browser, then load the extension in the browser itself.</small>
@@ -1248,7 +1248,7 @@ actions.browserHost = async () => {
     "Bridge registered",
     `<div class="stack"><div>${how}</div><div class="code">${e(path)}</div>
     ${btn("copyPath", "copy", "Copy path", "btn", path)}
-    <small>Switch every browser window to an ordinary webpage, then hide Recall³. An active session resumes automatically when all checks pass.</small></div>`,
+    <small>Switch every browser window to an ordinary webpage, then hide Screenleaf. An active session resumes automatically when all checks pass.</small></div>`,
   );
 };
 actions.copyPath = copy;
@@ -1257,7 +1257,7 @@ function start(once = false) {
   const entire = !once && S.captureAll;
   modal(
     once ? "Inspect Now" : entire ? "Capture all displays?" : "Start remembering?",
-    `<div class="stack">${entire ? `<div>Select all your displays in KDE. Recall³ samples each shared screen every ${S.config.interval} seconds, even while idle. Source rules and masks still apply.</div>
+    `<div class="stack">${entire ? `<div>Select all your displays in KDE. Screenleaf samples each shared screen every ${S.config.interval} seconds, even while idle. Source rules and masks still apply.</div>
     <small>Private windows, sensitive text and the viewer can appear in your archive. Detected sensitive or unverified frames are kept out of cloud processing. To skip them instead, turn off Capture all in Settings.</small>` : ""}
     <p>${once ? "One temporary, filtered image. Pause automatic capture first." : e(levels[S.config.level][1])}</p><small>The main window will hide. Use the tray to pause or reopen it.</small>${S.config.qrTrust && !once && !entire ? field("vault", "Separate QR vault passphrase", "", "password") : ""}${btn("record", "play", once ? "Choose source" : S.config.level === 4 ? "Allow automatic uploads and start" : "Start", "primary", once ? "1" : "0")}</div>`,
   );

@@ -14,7 +14,7 @@ from .store import ROOT
 
 DIRECTORY = ROOT / "logs"
 LIMIT = 1024 * 1024
-log = logging.getLogger("recall3.desktop")
+log = logging.getLogger("screenleaf.desktop")
 log.propagate = False
 log.addHandler(logging.NullHandler())
 
@@ -67,7 +67,7 @@ def start(demo=False):
             DIRECTORY / f"{prefix}debug.log", maxBytes=LIMIT, backupCount=2
         )
     except OSError:
-        print("Recall³ cannot open its debug log.", file=sys.stderr)
+        print("Screenleaf cannot open its debug log.", file=sys.stderr)
         return
     handler.setFormatter(
         logging.Formatter(

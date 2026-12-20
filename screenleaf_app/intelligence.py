@@ -22,7 +22,7 @@ def b64(b):
 
 
 def keyname(cfg):
-    return "Recall3:" + cfg["endpoint"].rstrip("/")
+    return "Screenleaf:" + cfg["endpoint"].rstrip("/")
 
 
 def key(cfg):

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")/.."
-dest="${RECALL_MODELS:-$HOME/.local/share/recall3/models}"
+dest="${SCREENLEAF_MODELS:-$HOME/.local/share/screenleaf/models}"
 mkdir -p "$dest"
 fetch() {
   [[ -f "$dest/$2" ]] && return
