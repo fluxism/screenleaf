@@ -130,24 +130,39 @@ function slider(n, help = false) {
 function auth() {
   let create = !S.exists;
   root.innerHTML = `<section class="setup"><div class="stack">${brand}<h1>${create ? "How much should Screenleaf remember?" : "Welcome back."}</h1>${create ? slider(1) : "<p>Unlock your encrypted desktop history.</p>"}<div class="${create ? "cols" : ""}">${field("password", "Archive passphrase", "", "password", "At least 10 characters")}${create ? field("repeat", "Confirm passphrase", "", "password") : ""}</div>
-<small>${create ? "Your passphrase cannot be recovered. Recording starts only when you press Start and grant permission." : "Your passphrase stays on this device."}</small>
-<div class="row wrap">${btn("unlock", "lock-keyhole", create ? "Create archive" : "Unlock", "primary")}${btn("demo", "images", "Explore sample history", "btn")}${create ? btn("restore", "upload", "Restore backup", "mini") : ""}${btn("quit", "x", "Quit", "right mini")}</div></div></section>`;
+<small>${create ? "Your passphrase cannot be recovered. Recording starts only when you press Start and grant permission." : S.startupPending ? (S.startupMode === "wallet" ? "Automatic unlock was unavailable. " : "") + "Recording will use your saved profile, including any automatic uploads." : "Your passphrase stays on this device."}</small>
+<div class="row wrap">${btn("unlock", "lock-keyhole", create ? "Create archive" : S.startupPending ? "Unlock and record" : "Unlock", "primary")}${S.startupPending ? btn("unlock", "pause", "Unlock only", "btn", "skip") : ""}${btn("demo", "images", "Explore sample history", "btn")}${create ? btn("restore", "upload", "Restore backup", "mini") : ""}${btn("quit", "x", "Quit", "right mini")}</div></div></section>`;
   $("#password").focus();
 }
 function preset() {
   let level = +$("#level").value;
   return { ...profiles[level], level };
 }
-actions.unlock = async () => {
+function showArchive() {
+  if (!S.unlocked) {
+    auth();
+    if (S.startupPending) call("front");
+    return;
+  }
+  shell();
+  if (S.startedAutomatically) call("hide");
+  if (S.needsVault || S.startupError) {
+    call("front");
+    if (S.needsVault) start();
+    else toast(S.startupError);
+  }
+}
+actions.unlock = async (option) => {
   let password = $("#password").value;
   if (!S.exists && password !== $("#repeat").value)
     throw Error("Passphrases differ");
   S = await call("unlock", {
     password,
+    skipRecording: option === "skip",
     create: !S.exists,
     config: S.exists ? {} : preset(),
   });
-  shell();
+  showArchive();
 };
 actions.demo = async () => {
   toast("Building an isolated sample archive…");
@@ -861,6 +876,8 @@ actions.submit = async () => {
 };
 
 const settingHelp = {
+  startAtLogin: "Open Screenleaf in the system tray when you sign in to Plasma. Turning this off keeps the current app open. The choice below also applies when you launch Screenleaf yourself.",
+  startupMode: "Wallet mode also resumes an active recording after you unlock Plasma. Pause or Lock archive keeps it stopped. Switching away from wallet mode removes the saved passphrase.",
   level: "Choose how much Screenleaf collects and whether it can use cloud AI. Moving this slider resets History days, Sampling interval and App and window context. You can adjust them before saving.",
   captureAll: "Record the displays you select in KDE, even when idle or viewing private windows. Turn this off to choose individual windows or skip sensitive screens. Requires Screenshots and OCR.",
   screens: "Save images and make the words on them searchable. For an activity log without pictures, turn this off and leave App and window context on.",
@@ -983,7 +1000,17 @@ function settings(extra = "") {
   let c = S.config;
   $("#view").innerHTML =
     heading("Settings", "Changes pause capture and revoke agent access.") +
-    `<div class="stack section">${slider(c.level, true)}<div class="panel stack"><h2>Collection</h2>
+    `<div class="stack section">${slider(c.level, true)}
+    ${S.demo || !S.startupMode ? "" : `<div class="panel stack"><h2>Startup</h2>
+    ${S.startAtLogin == null ? "<small>Run ./setup.sh --desktop to enable the Plasma login option.</small>" : toggle("startAtLogin", "Start Screenleaf at Plasma login", S.startAtLogin)}
+    <div class="setting">${helpLabel("startupMode", "When Screenleaf opens")}
+    <select id="startupMode">
+      <option value="off">Stay locked</option>
+      <option value="prompt">Record after I unlock</option>
+      <option value="wallet">Unlock with the desktop wallet and record</option>
+    </select></div>
+    <small>Automatic recording uses the selected profile, including any automatic uploads. The wallet option saves your archive passphrase in the desktop keyring. Enable reusable KDE permission below to request the same screens next time.</small></div>`}
+    <div class="panel stack"><h2>Collection</h2>
     <div>${toggle("captureAll", "Capture all · entire displays", c.captureAll)}
     <small>Keep recording through app changes and idle time, including this viewer and private windows. Source rules and masks still apply. Turn off for filtered capture and individual windows. High privacy always uses one filtered window.</small></div>
     <div class="cols">${Object.entries(
@@ -1044,6 +1071,7 @@ function settings(extra = "") {
       )}</div><div class="setting">${helpLabel("zones", "Blackout zones · x,y,width,height in percent, one per line")}<textarea id="zones" placeholder="0,0,100,8">${e(c.zones)}</textarea></div><small>QR originals require a separate passphrase at start. Unrecognized QR codes and sensitive text can escape detection.</small></div>
 <div class="panel stack"><h2>Archive</h2>${field("autoExport", cfgFields.autoExport, c.autoExport)}<small>The hourly copy replaces that file while indexing new moments. The archive passphrase is required to restore it. Protected originals are omitted.</small><div class="row wrap">${btn("export", "download", "Export backup")}${btn("reindex", "refresh-cw", "Rebuild missing vectors")}${btn("logs", "folder-kanban", "Open debug logs")}${btn("quit", "x", "Quit Screenleaf")}</div></div>
 <div class="panel stack">${S.demo ? "Sample settings are temporary." : field("auth", "Confirm archive passphrase", "", "password")}${btn("saveConfig", "check", "Save settings", "primary")}</div></div>`;
+  if ($("#startupMode")) $("#startupMode").value = S.startupMode;
   bindHelp({
     testConnection: "Check whether your key can list models at this address. This uses one cloud request and sends no history. Individual models may require additional access.",
     browserHelp: "Connect a browser extension so Screenleaf can check active tab titles and addresses against your source rules.",
@@ -1143,6 +1171,7 @@ actions.testConnection = async () => {
 };
 actions.saveConfig = async () => {
   let c = { level: +$("#level").value, zones: $("#zones").value };
+  const login = $("#startAtLogin");
   for (let k of Object.keys(cfgFields)) c[k] = $("#" + k).value;
   c.endpoint = c.endpoint.trim();
   for (let k of [
@@ -1159,6 +1188,8 @@ actions.saveConfig = async () => {
     c[k] = $("#" + k).checked;
   S = await call("config", {
     config: c,
+    startAtLogin: login && login.checked !== login.defaultChecked ? login.checked : undefined,
+    startupMode: $("#startupMode")?.value,
     key: $("#apiKey").value.trim(),
     password: $("#auth")?.value,
   });
@@ -1329,7 +1360,7 @@ document.onkeydown = (ev) => {
     $("#query").focus();
     $("#query").select();
   }
-  if (ev.key == "Enter" && ev.target.id == "password") actions.unlock();
+  if (ev.key == "Enter" && ev.target.id == "password") actions.unlock().catch(fail);
   if (ev.key == "Enter" && ev.target.id == "query") {
     clearTimeout(searchTimer);
     filter(ev.target.value);
@@ -1386,6 +1417,7 @@ new QWebChannel(qt.webChannelTransport, async (channel) => {
     r.error ? p.reject(Error(r.error)) : p.resolve(r.data);
   });
   rpc.event.connect(async (k, s) => {
+    if (!S) return;
     let data = JSON.parse(s);
     if (k == "clear") clearAll();
     if (k == "resume" && S.unlocked) start();
@@ -1399,9 +1431,8 @@ new QWebChannel(qt.webChannelTransport, async (channel) => {
       refreshTimer = setTimeout(refresh, 500);
     }
   });
-  S = await call("status");
-  if (!S.unlocked) auth();
-  else shell();
+  S = await call("status", { startup: true });
+  showArchive();
   setInterval(() => {
     if (S.unlocked) refresh();
   }, 10000);

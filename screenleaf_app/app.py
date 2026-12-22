@@ -83,6 +83,7 @@ class Bridge(QObject):
             "copyImage",
             "open",
             "hide",
+            "front",
             "quit",
             "editImage",
             "mail",
@@ -200,16 +201,27 @@ class Window(QMainWindow):
                 self.s.jobs.qsize(),
                 resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
             )
-        if self.s.db and not self.s.demo:
-            if elapsed > 12:
+        if not self.s.demo and (self.s.db or self.s.resume_on_unlock):
+            if self.s.db and elapsed > 12:
                 log.warning("locking after %.1fs gap in desktop timer", elapsed)
-                self.s.lock()
-                return
-            if self.check and self.check.done() and self.check.result():
-                log.info("locking after session lock check")
-                self.s.lock()
                 self.check = None
-            if self.check is None or self.check.done():
+                self.s.lock(session=True)
+                return
+            if self.check and self.check.done():
+                is_locked = self.check.result()
+                self.check = None
+                if is_locked and self.s.db:
+                    log.info("locking after session lock check")
+                    self.s.lock(session=True)
+                    return
+                if (
+                    not is_locked
+                    and self.s.resume_on_unlock
+                    and self.s.session_unlocked()
+                ):
+                    self.view.reload()
+                    return
+            if self.check is None:
                 self.check = self.bridge.pool.submit(locked)
             if self.s.resume and time.time() > self.s.resume:
                 self.s.resume = 0
@@ -245,6 +257,9 @@ class Window(QMainWindow):
         self.activateWindow()
 
     def action(self, k, a):
+        if k == "front":
+            self.front()
+            return
         if k == "logs":
             if not QDesktopServices.openUrl(
                 QUrl.fromLocalFile(str(diagnostics.DIRECTORY.absolute()))

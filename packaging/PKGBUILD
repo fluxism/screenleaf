@@ -1,5 +1,5 @@
 pkgname=screenleaf
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc='Searchable, encrypted Wayland history for KDE Plasma'
 arch=('x86_64')

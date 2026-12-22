@@ -72,9 +72,25 @@ screenleaf panic                   # immediately forget the last 10 minutes and 
 
 Bind these commands in **System Settings → Keyboard → Shortcuts**. Suggested bindings are Meta+J for the viewer and Meta+Shift+Backspace for panic. No existing shortcuts are overwritten. After Plasma reloads the runner, type `screenleaf your query` into KRunner. The runner forwards the query to an already running viewer. It does not publish snippets to the shell. KRunner may keep its own query history.
 
-Run `./setup.sh --service` to start Screenleaf in the tray now and at graphical login. The service starts locked with capture off. Click the purple stacked icon or open **Utilities → Screenleaf** from the application menu to show the running viewer. Press **Meta** and type `screenleaf` or `screen leaf`. To keep it on the launcher's first screen, right-click **Screenleaf** and choose **Add to Favorites**. Closing the viewer hides it. A red dot marks an active capture session. Right-click the icon for status, pause, resume, forget, lock and quit.
+Click the tray icon or open **Utilities → Screenleaf** from the application menu to show the running viewer. Press **Meta** and type `screenleaf` or `screen leaf`. To keep it on the launcher's first screen, right-click **Screenleaf** and choose **Add to Favorites**. Closing the viewer hides it. A red dot marks an active capture session. Right-click the icon for status, pause, resume, forget, lock and quit.
 
-Check the unit with `systemctl --user status screenleaf.service`. After quitting, use `systemctl --user start screenleaf.service` to return to the tray. To stop it and disable login startup, use `systemctl --user disable --now screenleaf.service`. Unlocking, starting capture and permission renewal are separate actions. Timed pauses attempt to resume within the same unlocked session. A QR vault or expired portal grant may require interaction.
+### Automatic recording
+
+After installing desktop integration, enable **Settings → Startup → Start Screenleaf at Plasma login**. The tray app opens when you sign in to Plasma after boot. Choose what happens each time the app launches, including manual launches and service restarts.
+
+| When Screenleaf opens | What happens |
+|---|---|
+| Stay locked (default) | Unlock the archive and press **Start** yourself. |
+| Record after I unlock | Enter your passphrase and choose **Unlock and record** or **Unlock only**. |
+| Unlock with the desktop wallet and record | Screenleaf retrieves the archive passphrase from the desktop Secret Service, such as KWallet, and starts recording in the tray. If the wallet is locked or unavailable, the unlock screen appears. |
+
+Automatic recording uses your saved profile, including any **All in** uploads. With the wallet option, applications that can read the saved wallet entry can also unlock the archive. To remove the entry, switch to another startup mode and save while the wallet is available.
+
+Enable **Settings → Collection → Request reusable KDE permission**, save and press **Start** once to grant access to your displays. KDE may ask you to approve sharing again. High privacy requires a fresh window selection. Protected QR originals still require a separate vault passphrase.
+
+Screenleaf closes the archive when Plasma locks. Wallet mode resumes an interrupted recording after you unlock Plasma. **Pause** or **Lock archive** keeps it stopped for the current app session, even after a screen unlock. Timed pauses resume within the same unlocked session.
+
+From the checkout, `./setup.sh --service` enables the tray app at login and starts it now. With an existing archive and desktop integration, `./screenleaf --setup-autostart` opens a local passphrase prompt to enable login startup and wallet recording without restarting an active session. Check the service with `systemctl --user is-enabled screenleaf.service`. To disable login startup, clear **Start Screenleaf at Plasma login** or run `systemctl --user disable screenleaf.service`.
 
 ## Search
 
@@ -210,4 +226,4 @@ After a crash, note the approximate time and look for the last entries before th
 
 Keep a verified encrypted export before upgrading. Re-run setup after updating the source. To roll back, use the prior revision with its matching environment and a compatible backup. There is no automatic downgrade of database formats. In case of a portal error, stop and restart capture, confirm Plasma is unlocked and check that the KDE portal and PipeWire are running. If browser rules skip everything, close the unverified browser and test with an ordinary text editor.
 
-Quit the viewer. Disable the optional unit with `systemctl --user disable --now screenleaf.service` if enabled. Use `codex mcp remove screenleaf` to unregister the server. Remove the screenleaf-history symlink only if it points to this project. The desktop installer adds org.screenleaf.Desktop.svg to the user hicolor icon theme and creates user files named org.screenleaf.Desktop.desktop, org.screenleaf.Runner.service, screenleaf-runner.desktop and screenleaf.service, plus a local screenleaf symlink. Remove those launchers and any browser manifests you installed. Uninstalling code leaves the encrypted archive and models intact. Delete history from the app first if you intend to discard it. Remove stored provider credentials from your desktop wallet separately.
+If you use wallet unlock, set **Settings → Startup → When Screenleaf opens** to **Stay locked** and save to remove the archive passphrase from the wallet. Quit the viewer. Disable the optional unit with `systemctl --user disable --now screenleaf.service` if enabled. Use `codex mcp remove screenleaf` to unregister the server. Remove the screenleaf-history symlink only if it points to this project. The desktop installer adds org.screenleaf.Desktop.svg to the user hicolor icon theme and creates user files named org.screenleaf.Desktop.desktop, org.screenleaf.Runner.service, screenleaf-runner.desktop and screenleaf.service, plus a local screenleaf symlink. Remove those launchers and any browser manifests you installed. Uninstalling code leaves the encrypted archive and models intact. Delete history from the app first if you intend to discard it. Remove stored provider credentials from your desktop wallet separately.

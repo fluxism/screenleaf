@@ -129,6 +129,11 @@ for name, selector in [
         js("$('#apiKey').dispatchEvent(new Event('input', {bubbles: true}))")
         assert js("$('#connectionStatus').innerText === ''")
         snap("settings")
+        assert js("!$('#startupMode')")
+        js("S.demo = false; S.startupMode = 'wallet'; S.startAtLogin = true; settings()")
+        assert js("$('#startupMode').value === 'wallet' && $('#startAtLogin').checked")
+        check_help("#startupMode, #startAtLogin")
+        js("S.demo = true; settings()")
     if name == "Agents":
         check_help("#view input")
         assert js("$('#hours').value === '24' && $('#minutes').value === '15'")

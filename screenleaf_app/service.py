@@ -17,6 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
+from . import startup
 from .broker import Broker
 from .capture import Capture, locked
 from .diagnostics import failure, log
@@ -97,6 +98,12 @@ class Service:
         self.demo_only = demo
         self.db = None
         self.path = ROOT / "history.db"
+        self.startup_mode = (
+            "off" if demo or not self.path.is_file() else startup.mode(self.path)
+        )
+        self.startup_pending = self.startup_mode != "off"
+        self.wallet_attempted = False
+        self.resume_on_unlock = False
         self.cap = None
         self.guard = threading.RLock()
         self.broker = Broker(self)
@@ -173,6 +180,9 @@ class Service:
             exists=self.path.exists(),
             demo=self.demo,
             unlocked=bool(d),
+            startAtLogin=startup.login_enabled() if d and not self.demo else None,
+            startupMode=self.startup_mode,
+            startupPending=self.startup_pending,
             capturing=bool(cap and cap.alive),
             captureAll=capture_all(d.settings) if d else False,
             windowStream=bool(cap and cap.window_stream),
@@ -235,16 +245,18 @@ class Service:
             self.emit("show", p.get("query", "")[:300])
 
     def stop(self):
-        self.resume = 0
-        self.epoch += 1
-        self.packs.clear()
-        if self.cap:
-            cap = self.cap
-            self.cap = None
-            cap.stop(wait=True)
-        self.state = "Paused"
-        self.qrkey = None
-        self.emit("refresh", None)
+        with self.guard:
+            self.startup_pending = self.resume_on_unlock = False
+            self.resume = 0
+            self.epoch += 1
+            self.packs.clear()
+            if self.cap:
+                cap = self.cap
+                self.cap = None
+                cap.stop(wait=True)
+            self.state = "Paused"
+            self.qrkey = None
+            self.emit("refresh", None)
 
     def panic(self):
         self.stop()
@@ -262,10 +274,20 @@ class Service:
             )
         self.emit("clear", None)
 
-    def lock(self):
+    def lock(self, *, session=False):
         with self.guard:
             log.info("locking archive")
+            # The capture thread can detect the screen lock before the tray.
+            cap = self.cap
+            resume = bool(
+                session
+                and self.startup_mode == "wallet"
+                and cap
+                and not cap.once
+                and (cap.alive or cap.state == "Locked")
+            )
             self.stop()
+            self.resume_on_unlock = resume
             self.now = None
             self.packs.clear()
             self.broker.grant = None
@@ -279,6 +301,15 @@ class Service:
                 self.tmp = None
             self.demo = False
             self.emit("locked", None)
+
+    def session_unlocked(self):
+        with self.guard:
+            if not self.resume_on_unlock or self.db:
+                return False
+            self.resume_on_unlock = False
+            self.wallet_attempted = False
+            self.startup_pending = True
+            return True
 
     def start(self, once=False, passphrase=""):
         if not self.db or self.demo:
@@ -337,14 +368,62 @@ class Service:
             r["visual"] = r["visual"][:300]
         return rows
 
+    def bootstrap(self):
+        # Renderer reloads after manual Lock must never reopen the archive.
+        with self.guard:
+            if (
+                not self.startup_pending
+                or self.startup_mode != "wallet"
+                or self.wallet_attempted
+            ):
+                return self.status()
+            self.wallet_attempted = True
+        # Plasma's lock service and wallet may start just after the tray app.
+        # This runs in the bridge worker, never on the Qt event thread.
+        for delay in (0, 0.5, 1.5, 3):
+            if delay:
+                time.sleep(delay)
+            if not self.startup_pending:
+                break
+            try:
+                if locked():
+                    continue
+                password = startup.load_password(self.path)
+            except Exception as exc:
+                failure("startup wallet", exc)
+                continue
+            if not password:
+                continue
+            try:
+                with self.guard:
+                    if self.startup_pending:
+                        return self.perform("unlock", {"password": password})
+            except Exception as exc:
+                failure("startup unlock", exc)
+            break
+        return self.status()
+
+    def start_after_unlock(self):
+        cfg = self.db.settings
+        if cfg["qrTrust"] and not capture_all(cfg):
+            return dict(self.status(), needsVault=True)
+        try:
+            self.start()
+        except Exception as exc:
+            failure("startup capture", exc)
+            return dict(self.status(), startupError=str(exc)[:220])
+        return dict(self.status(), startedAutomatically=True)
+
     def perform(self, op, a):
         if op == "status":
-            return self.status()
+            return self.bootstrap() if a.get("startup") else self.status()
         if op == "unlock":
             with self.guard:
                 if self.db:
                     raise ValueError("Archive already open")
                 if a.get("demo"):
+                    self.resume_on_unlock = False
+                    self.startup_pending = False
                     self.sample()
                 else:
                     if locked():
@@ -364,6 +443,11 @@ class Service:
                         candidate.close()
                         raise
                     self.db = candidate
+                    self.resume_on_unlock = False
+                    if self.startup_pending:
+                        self.startup_pending = False
+                        if not create and not a.get("skipRecording"):
+                            return self.start_after_unlock()
                 return self.status()
         if op == "restore":
             if self.demo_only:
@@ -429,6 +513,15 @@ class Service:
                     raise ValueError("Use a .screenleaf destination")
                 cfg["autoExport"] = str(target)
             db.configure(cfg)
+            if (
+                not self.demo
+                and "startupMode" in a
+                and a["startupMode"] != self.startup_mode
+            ):
+                startup.configure(self.path, a["startupMode"], a["password"])
+                self.startup_mode = a["startupMode"]
+            if not self.demo and "startAtLogin" in a:
+                startup.set_login(a["startAtLogin"])
             db.prune()
             return self.status()
         if op == "deep":

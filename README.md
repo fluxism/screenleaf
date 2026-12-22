@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Search your desktop history on KDE Plasma.</strong><br>
-  Version 0.1.1 · Plasma 6 on Wayland · Arch Linux and CachyOS
+  Version 0.1.2 · Plasma 6 on Wayland · Arch Linux and CachyOS
 </p>
 
 <p align="center">
@@ -70,6 +70,8 @@ Search for `"North Coast"` and open the travel notes. The inspector puts the scr
 1. Close the demo window and launch **Screenleaf** from Plasma or run `./screenleaf` without flags. Choose a profile and create an archive passphrase. **There is no recovery key.**
 2. Start with **Local intelligence** for on-device search and 30 days of history. Choose **High privacy** to limit capture to one filtered window.
 3. Click **Start** and select the displays or window in KDE. Open the tray menu to pause, lock the archive or forget the last ten minutes.
+
+For automatic recording, open **Settings → Startup**, enable **Start Screenleaf at Plasma login** and choose **Unlock with the desktop wallet and record**. Enable **Request reusable KDE permission** under Collection, then save and start recording once to select your displays. Screenleaf saves your archive passphrase in KWallet and uses your current profile on launch, including any automatic uploads. [See startup options and troubleshooting](docs/guide.md#automatic-recording).
 
 ![Screenleaf first-run setup with Local intelligence selected on the five-level privacy slider](docs/setup.webp)
 

@@ -6,6 +6,7 @@ venv="${SCREENLEAF_VENV:-$PWD/.venv}"
 if [[ $PWD == /opt/screenleaf ]]; then venv="${XDG_DATA_HOME:-$HOME/.local/share}/screenleaf/venv"; fi
 if [[ ! -x "$venv/bin/python" ]]; then echo 'Run ./setup.sh first' >&2; exit 1; fi
 case "${1:-}" in
+  --setup-autostart) exec "$venv/bin/python" -m screenleaf_app.startup ;;
   mcp) exec "$venv/bin/python" -m screenleaf_app.mcp ;;
   browser) exec "$venv/bin/python" -m screenleaf_app.browser ;;
   krunner) exec "$venv/bin/python" -m screenleaf_app.runner ;;
