@@ -1,0 +1,19 @@
+Package: screenleaf
+Architecture: amd64
+Version: 0.2.2-1
+Priority: optional
+Section: kde
+Maintainer: Screenleaf <fluxism@users.noreply.github.com>
+Depends: bash, ca-certificates, curl, unzip, python3 (>= 3.13), python3-venv, python3-dbus, python3-gi, python3-gst-1.0, gir1.2-atspi-2.0, python3-numpy, python3-pil, python3-nacl, python3-rapidfuzz, python3-onnxruntime, python3-qrcode, python3-secretstorage, python3-pyside6.qtwebenginewidgets, python3-pyside6.qtwebchannel, qt6-wayland, qt6-svg-plugins, kwin-wayland, kwin-common, pipewire, xdg-desktop-portal, xdg-desktop-portal-kde (>= 6), gstreamer1.0-pipewire, gstreamer1.0-plugins-base, tesseract-ocr, tesseract-ocr-eng, fonts-dejavu-core
+Suggests: ffmpeg, espeak-ng
+Filename: pool/screenleaf_0.2.2-1_amd64.deb
+Size: 850312
+MD5sum: fe53f77556baceb30d780fcef7bb8f49
+SHA1: 6269e72978161ca6a76e9c07a61a3af865443677
+SHA256: 7798a028cba6fd21a13a0faf74c575e99beb59b666cb905c17f26bbdd0040984
+SHA512: 7c5a30505910045a86090540f52f52f6232fe4a152ca243787b8d10ce1c380058db3fe905b33c104f57293bf331fd7260490147fb3cdec1240c5a744e07a50d6
+Homepage: https://github.com/fluxism/screenleaf
+Description: Searchable encrypted desktop history for KDE Plasma on Wayland
+ Run screenleaf-setup --desktop as your login user after installing.
+ Setup downloads the pinned Python dependencies.
+

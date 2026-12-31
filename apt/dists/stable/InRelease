@@ -1,0 +1,39 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Thu, 31 Dec 2026 16:20:11 +0000
+Label: Screenleaf
+Origin: Screenleaf
+Suite: stable
+MD5Sum:
+ 3c6d8d79214675d61a6c620d7b313f53             1319 main/binary-amd64/Packages
+ 9997404686580236e3919168f3ff3968              804 main/binary-amd64/Packages.gz
+SHA1:
+ 43782623571c8660698291454b234c2e477caa02             1319 main/binary-amd64/Packages
+ 3dcf1eaf80dd2a8c5fe6e0805460c1935d8a82cb              804 main/binary-amd64/Packages.gz
+SHA256:
+ 0d9a7ba219c59a6882487f838bc321d935b4805f96473834615307b4be395fcb             1319 main/binary-amd64/Packages
+ 067d656b2b3d99f1275ae580a3e65f7cb7398eeb20a310392b153e90e935d265              804 main/binary-amd64/Packages.gz
+SHA512:
+ bb63dad76b32cc1bff796247944185a3e55dd4a4b5763034e02995efd4f9f7d410b8d7545f669276e8ee2ae44b4360fbfb2193109b672454ffe1166d99b1b29a             1319 main/binary-amd64/Packages
+ 6cae0adbb0e0dc586737497aff2804684a35b675877ddcaa19af24118f29f36e2159ca9c3ee8d8e02909aa51bdc64f700b34f09e45e5ab7166cb6d47bbda7900              804 main/binary-amd64/Packages.gz
+
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCAAdFiEEOHxwEVfV7nJ/ALO2AB2tdbuNYcYFAms2gLsACgkQAB2tdbuN
+YcZN9Q//Z8FBq2Xt8noGCXiAdFKEdAFtdkraOFyXSrVKc73lBpBNOsBJvpzPeDUj
+xyUjfSfpYVu13k7pgg6bAhXJPRDX+khiSIQxeSYzDkSoaAcoBSrUbrqMY38WFakx
+9l5PMoO2NGGozVnub+IE/DXqCeYrhVQphr7Str2GQ9pkyj+3gEGvkjbeIZin16Ck
+nl+9WA8EpH4UMv5U8NErrM00vXDPVgwUw/w/PSD6JZihAaK/kkF+cYqlXxeFVK9V
+EIztt9pYgbeOfEGW65hWdPYyzWrSbYeW54itAXy5G0m6MC855WOJRu/TRYEttaO+
+9uvWpjd+iGAYWeomZuRBBbBzrvXRTxAlB4saDAF69B4QjrWL0NmkoeOBgPQAbQls
+4aXKajeVqK8lm7dm9j4IEZlxrkFRq+t3hGon/oFYQzSvzMS9J4Ygv8bZyhcqZIzV
+SevU2OjOXPILDJXZwd1zjCh04MGqb+vilz0jEE1wQUkN8syLF7RWtvof0ZZdoBgK
+WfArPOrfu25cTuyIXHXzMfK9IUDgCjx80K1tQcmNhcFh0rvbUfB7wPoORKKq/pca
+RpIQ+PyO8XeT9xmeqHnIaf3Ds9DzCKtXYD4ZIh2hgV9r+OyNIWOvOtkL5ISWMCFB
+53XtknHbOfK4BtJmO3MvnoB7F982UMryR5LcoGHi2+1ecKSFcXE=
+=XIvR
+-----END PGP SIGNATURE-----

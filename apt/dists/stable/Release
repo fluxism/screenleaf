@@ -1,0 +1,19 @@
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Thu, 31 Dec 2026 16:20:11 +0000
+Label: Screenleaf
+Origin: Screenleaf
+Suite: stable
+MD5Sum:
+ 3c6d8d79214675d61a6c620d7b313f53             1319 main/binary-amd64/Packages
+ 9997404686580236e3919168f3ff3968              804 main/binary-amd64/Packages.gz
+SHA1:
+ 43782623571c8660698291454b234c2e477caa02             1319 main/binary-amd64/Packages
+ 3dcf1eaf80dd2a8c5fe6e0805460c1935d8a82cb              804 main/binary-amd64/Packages.gz
+SHA256:
+ 0d9a7ba219c59a6882487f838bc321d935b4805f96473834615307b4be395fcb             1319 main/binary-amd64/Packages
+ 067d656b2b3d99f1275ae580a3e65f7cb7398eeb20a310392b153e90e935d265              804 main/binary-amd64/Packages.gz
+SHA512:
+ bb63dad76b32cc1bff796247944185a3e55dd4a4b5763034e02995efd4f9f7d410b8d7545f669276e8ee2ae44b4360fbfb2193109b672454ffe1166d99b1b29a             1319 main/binary-amd64/Packages
+ 6cae0adbb0e0dc586737497aff2804684a35b675877ddcaa19af24118f29f36e2159ca9c3ee8d8e02909aa51bdc64f700b34f09e45e5ab7166cb6d47bbda7900              804 main/binary-amd64/Packages.gz
