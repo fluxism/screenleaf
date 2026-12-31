@@ -40,7 +40,19 @@ Local checks covered encryption, reconstruction, deletion, private source suppre
 
 On an x86_64 Arch build host with Git, makepkg, fakeroot, bsdtar, rpmbuild and dpkg-deb, run `./packaging/build.sh` from a checkout. If dpkg-deb is unavailable the builder uses Docker with the Debian 13 slim image for that step. The script packages HEAD by default. Pass a commit or tree ID to build a specific snapshot. Uncommitted files are excluded.
 
-The builder stages the application once using PKGBUILD. It skips local runtime dependency checks because the target package managers install those dependencies. The DEB and RPM use the same files under `/opt/screenleaf` and the same command links as the Arch package. The tarball contains the full source tree. The four unsigned archives and `SHA256SUMS` go into `dist/`. Run `(cd dist && sha256sum -c SHA256SUMS)` before uploading.
+The builder stages the application once using PKGBUILD. It skips local runtime dependency checks because the target package managers install those dependencies. The DEB and RPM use the same files under `/opt/screenleaf` and the same command links as the Arch package. The tarball contains the full source tree. Release builds require GnuPG, gpgv, RPM 6 with rpmsign and rpmkeys, and the Screenleaf signing key available through gpg-agent. Keep the secret key and its passphrase outside the checkout and CI. Provide apt-ftparchive and createrepo_c on the host or build the offline indexing container first.
+
+```bash
+docker build -t screenleaf-index:local - < packaging/repositories.Dockerfile
+./packaging/build.sh HEAD
+./packaging/release.sh verify dist/0.2.2
+```
+
+For a local test without the signing key, run `./packaging/build.sh HEAD --unsigned`. These outputs go to a separate `dist/<version>-unsigned/` directory. Each build requires a fresh destination.
+
+Signed builds in `dist/<version>/` include a signed RPM, detached signatures for all four packages, signed SHA-256 checksums and the public key. The build checks these against the pinned fingerprint and verifies the APT and RPM repository signatures before copying the results. Refresh the example version for each release. Check that the distribution and browser versions match and test both installers in fresh environments after changing either lockfile. Keep the single source dependency (srt) and its build tools hash-pinned.
+
+Publish the top-level files as assets on the matching signed Git tag after tests pass. In a separate checkout of the `packages` branch, copy the contents of `repositories/` to the root. Keep previous versioned packages and content-addressed metadata available while cached indexes expire. Inspect the changes and push a normal commit. Test APT and DNF using the [public installation instructions](guide.md#package-repositories) and verify the downloaded packages match the release hashes. Keep an offline encrypted key backup and the revocation certificate. Renew the signing key before expiry and update the public key files and documented key hash together.
 
 Install each native package in a disposable target system and run `screenleaf-setup --desktop` as a regular user. Run `/opt/screenleaf/packaging/smoke-test.sh` to check the system bindings, GStreamer pipeline, OCR, search and encrypted archive. For the extracted tarball, use `./setup.sh` and `./packaging/smoke-test.sh`. Open the demo separately to check Qt WebEngine. These checks use fictional data. Test actual capture in a disposable Plasma session as described above.
 

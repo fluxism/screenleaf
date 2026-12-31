@@ -11,15 +11,19 @@ if command -v uv >/dev/null; then
     if [[ ! -x "$venv/bin/python" ]]; then
         uv venv --system-site-packages --python /usr/bin/python3 "$venv"
     fi
-    uv pip install --python "$venv/bin/python" -r requirements.lock --no-deps
+    installer=(uv pip install --python "$venv/bin/python")
 else
     # Debian and Ubuntu ship venv and pip via python3-venv. Keep their system
     # interpreter so the environment can see Qt, D-Bus and GStreamer bindings.
     if [[ ! -x "$venv/bin/python" ]] || ! "$venv/bin/python" -m pip --version >/dev/null 2>&1; then
         /usr/bin/python3 -m venv --system-site-packages "$venv"
     fi
-    "$venv/bin/python" -m pip install --no-deps -r requirements.lock
+    installer=("$venv/bin/python" -m pip install)
 fi
+# srt ships as source. Pin its build tools too and prevent unverified
+# dependency downloads into a separate build environment.
+"${installer[@]}" --require-hashes --no-deps --only-binary=:all: -r requirements-build.lock
+"${installer[@]}" --require-hashes --no-deps --no-build-isolation -r requirements.lock
 "$venv/bin/python" -c 'from screenleaf_app.app import Window; from screenleaf_app.mcp import server; import secretstorage,onnxruntime,tokenizers,vosk,qrcode'
 if ! grep -qx eng < <(tesseract --list-langs 2>/dev/null); then
     mkdir -p "$venv/tessdata"

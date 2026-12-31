@@ -18,7 +18,8 @@ payload="$work/payload"
 bsdtar xf "$out/$name-1-x86_64.pkg.tar.zst" -C "$payload" opt usr
 git archive --format=tar.gz --prefix="$name/" "$tree" > "$out/$name.tar.gz"
 
-rpmbuild -bb --define "_topdir $work/rpm" --define "_rpmdir $out" \
+rpmdb --dbpath "$work/rpm/db" --initdb
+rpmbuild -bb --define "_dbpath $work/rpm/db" --define "_topdir $work/rpm" --define "_rpmdir $out" \
     --define '_rpmfilename %{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' \
     --define "screenleaf_version $version" --define "screenleaf_payload $payload" \
     "$work/src/packaging/screenleaf.spec"
@@ -32,7 +33,14 @@ else
     tar -C "$payload" -cf - . | docker run --rm -i --network none debian:trixie-slim \
         sh -ec 'mkdir /pkg; tar xf - -C /pkg; dpkg-deb --root-owner-group --build /pkg /out.deb >&2; dpkg-deb --info /out.deb >&2; cat /out.deb' > "$deb"
 fi
-(cd "$out" && sha256sum -- *.deb *.rpm *.tar.gz *.pkg.tar.zst > SHA256SUMS)
+if [[ ${2:-} == --unsigned ]]; then
+    destination="dist/$version-unsigned"
+    (cd "$out" && sha256sum -- *.deb *.rpm *.tar.gz *.pkg.tar.zst > SHA256SUMS)
+else
+    destination="dist/$version"
+    "$work/src/packaging/release.sh" sign "$out"
+fi
 mkdir -p dist
-cp "$out"/* dist/
-echo "Built $tree in dist/"
+mkdir "$destination"
+cp -R "$out"/. "$destination/"
+echo "Built $tree in $destination/"

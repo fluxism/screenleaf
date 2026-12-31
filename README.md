@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Search your desktop history on KDE Plasma.</strong><br>
-  Version 0.2.1 · Linux x86_64 · KDE Plasma 6 on Wayland
+  Version 0.2.2 · Linux x86_64 · KDE Plasma 6 on Wayland
 </p>
 
 <p align="center">
@@ -27,7 +27,23 @@ Remember the error message but forgot which terminal showed it? Screenleaf perio
 
 Screenleaf runs on **KDE Plasma 6 on Wayland**. Recording uses KWin, the KDE screen sharing portal, PipeWire and a session manager such as WirePlumber. Use a Plasma session even if your distribution also ships GNOME. Other desktop environments and X11 sessions are unsupported for recording.
 
-Download the matching file and `SHA256SUMS` from the [latest release](https://github.com/fluxism/screenleaf/releases/latest). The packages are unsigned. In a directory containing just the downloaded files, run `sha256sum --ignore-missing -c SHA256SUMS` and check that your file reports **OK**.
+For updates through your package manager, [enable the signed APT or DNF repository](docs/guide.md#package-repositories). For a one-time install, download one package from the [latest release](https://github.com/fluxism/screenleaf/releases/latest) into an empty directory with `SHA256SUMS`, `SHA256SUMS.asc` and [screenleaf-release.asc](https://github.com/fluxism/screenleaf/releases/latest/download/screenleaf-release.asc).
+
+**Verify before installing.** The Screenleaf release key fingerprint is `387C 7011 57D5 EE72 7F00  B3B6 001D AD75 BB8D 61C6`. Compare it with a copy you trust. Run this block with GnuPG installed. It checks the key, verifies the signed list and checks the package against that list.
+
+```bash
+(
+  set -e
+  expected=387C701157D5EE727F00B3B6001DAD75BB8D61C6
+  actual=$(gpg --show-keys --with-colons screenleaf-release.asc | awk -F: '$1=="fpr" {print $10}')
+  test "$actual" = "$expected" || { echo "Unexpected signing key"; exit 1; }
+  gpg --dearmor --output screenleaf-release.gpg screenleaf-release.asc
+  gpgv --keyring "$PWD/screenleaf-release.gpg" SHA256SUMS.asc SHA256SUMS
+  sha256sum --check --strict --ignore-missing SHA256SUMS
+)
+```
+
+Continue only if verification succeeds and **your exact filename** reports **OK**. Each package also has a detached `.sig` for [individual verification](docs/guide.md#individual-downloads). The RPM includes an embedded signature starting with 0.2.2.
 
 | Linux distribution | Download | Install from the download directory |
 |---|---|---|
@@ -36,7 +52,7 @@ Download the matching file and `SHA256SUMS` from the [latest release](https://gi
 | Arch Linux and derivatives | `.pkg.tar.zst` | `sudo pacman -U ./screenleaf-*-x86_64.pkg.tar.zst` |
 | Other Plasma 6 systems | `.tar.gz` | [Install dependencies and run from source](docs/guide.md#install-from-source) |
 
-After installing a native package, run these commands **as your normal user**. Setup downloads Python dependencies and adds Screenleaf to the Plasma launcher.
+After installing a native package, run these commands **as your normal user**. Setup checks downloaded Python dependencies against pinned SHA-256 hashes and adds Screenleaf to the Plasma launcher.
 
 ```bash
 screenleaf-setup --desktop

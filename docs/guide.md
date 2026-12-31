@@ -14,6 +14,61 @@ The DEB targets Debian 13 and Ubuntu 26.04 with Plasma (including Kubuntu). Ubun
 
 We checked installation, the demo, OCR, encrypted storage, search and KWin activity tracking in containers on Debian 13, Ubuntu 26.04 and Fedora 44. Fedora also passed a two-display recording test in a virtual Plasma session. On Debian and Ubuntu, the automated test could not complete the KDE sharing dialog with OpenGL active. Screen recording on those two systems remains unverified. Before relying on it, share a display showing only sample content, hide Screenleaf, then check Home for a saved image and search for a visible word.
 
+### Package repositories
+
+For Debian 13, Kubuntu 26.04 or Fedora KDE 44 on x86_64, use the following steps once. First download the public key to a new directory. Check the fingerprint against a trusted copy before installing the key. Stop on any error.
+
+```bash
+curl -fLO https://raw.githubusercontent.com/fluxism/screenleaf/packages/screenleaf-release.asc
+echo 'd807b925886ead696e8a4fdba2207aff00283404fc51d752a63e09ba1dfef791  screenleaf-release.asc' | sha256sum -c -
+gpg --show-keys --fingerprint screenleaf-release.asc
+```
+
+**Screenleaf Release Signing** · `387C 7011 57D5 EE72 7F00  B3B6 001D AD75 BB8D 61C6`
+
+#### Debian and Kubuntu
+
+```bash
+sudo install -Dm644 screenleaf-release.asc /etc/apt/keyrings/screenleaf.asc
+echo 'deb [arch=amd64 signed-by=/etc/apt/keyrings/screenleaf.asc] https://raw.githubusercontent.com/fluxism/screenleaf/packages/apt stable main' | sudo tee /etc/apt/sources.list.d/screenleaf.list
+sudo apt update
+sudo apt install screenleaf
+```
+
+APT verifies the signed repository metadata using the key specified for this source. To stop receiving updates, remove `/etc/apt/sources.list.d/screenleaf.list` and `/etc/apt/keyrings/screenleaf.asc`, then run `sudo apt update`.
+
+#### Fedora KDE
+
+```bash
+sudo install -Dm644 screenleaf-release.asc /etc/pki/rpm-gpg/screenleaf.asc
+sudo tee /etc/yum.repos.d/screenleaf.repo >/dev/null <<'REPO'
+[screenleaf]
+name=Screenleaf
+baseurl=https://raw.githubusercontent.com/fluxism/screenleaf/packages/rpm
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/screenleaf.asc
+includepkgs=screenleaf
+REPO
+sudo dnf install screenleaf
+```
+
+DNF may ask for the key twice, once for repository metadata and once for RPMs. Check both fingerprints before accepting. To stop receiving updates, remove `/etc/yum.repos.d/screenleaf.repo`. RPM may retain the imported key.
+
+After installation or a package upgrade, run `screenleaf-setup --desktop` as your login user to refresh the Python environment. Regular system updates will pick up new packages.
+
+### Individual downloads
+
+For manual installation, follow the [signed checksum instructions](../README.md#install). With the verified keyring from those steps, you can also check a package and its matching `.sig` directly. For example, run the following from the download directory.
+
+```bash
+file=screenleaf-0.2.2.tar.gz
+gpgv --keyring "$PWD/screenleaf-release.gpg" "$file.sig" "$file"
+```
+
+For Arch, keep the optional `.sig` in a separate verification directory if you have not configured the Screenleaf key in pacman's own keyring. Use the signed checksum procedure before running `pacman -U`. For a local DEB, verify the download before running `apt install ./file.deb`. GitHub's automatically generated source snapshots are separate from the signed `screenleaf-0.2.2.tar.gz` asset.
+
 ### Install from source
 
 The `.tar.gz` is a source archive. Keep the extracted directory in place because shortcuts and integrations reference it. Use the matching dependencies below, or install equivalent packages on another Linux distribution. The target is system Python 3.13 or 3.14 with matching PySide6 including WebEngine and WebChannel, D-Bus, PyGObject and GStreamer bindings. Binary Python wheels also require a compatible glibc system.
@@ -61,15 +116,15 @@ sudo pacman -S --needed python uv python-dbus python-gobject python-numpy \
 Download and [verify the archive](../README.md#install), then run the following as your normal user. For a Git checkout, start with the last two commands from the repository root.
 
 ```bash
-tar -xzf screenleaf-0.2.1.tar.gz
-cd screenleaf-0.2.1
+tar -xzf screenleaf-0.2.2.tar.gz
+cd screenleaf-0.2.2
 ./setup.sh --desktop
 ./screenleaf --demo
 ```
 
 ### Setup options
 
-Setup requires network access. It creates a virtual environment with access to system packages using uv or Python's venv and pip. It installs the locked Python dependencies, checks imports and downloads a checksum-verified English OCR model if needed. No capture permission is requested at install time. Use `screenleaf-setup` for native packages or `./setup.sh` in the source directory. Optional voice input uses FFmpeg and speech output uses espeak-ng.
+Setup requires network access. It creates a virtual environment with access to system packages using uv or Python's venv and pip. It checks downloaded Python packages and build tools against the lockfile hashes, checks imports and downloads a checksum-verified English OCR model if needed. No capture permission is requested at install time. Use `screenleaf-setup` for native packages or `./setup.sh` in the source directory. Optional voice input uses FFmpeg and speech output uses espeak-ng.
 
 | Flag | Effect |
 |---|---|
@@ -270,7 +325,7 @@ After a crash, note the approximate time and look for the last entries before th
 - No tests on a physical three-screen mixed-DPI layout, real device suspend/resume, hot-plug, game or conferencing behavior, long-running resource usage, or the full matrix of provider, browser, accessibility and wallet versions. The microphone was not opened in testing. Synthetic speech showed recognition errors. No independent security review.
 - The app uses periodic sampling and a bounded queue. It can miss fast changes. OCR and exact vector scans can become expensive on large archives. It does not yet use PipeWire damage hints, true per-pixel compositor exclusions or automatic codec switching.
 - Generated summaries are on demand. For a broad query the assistant samples up to 40 records from a bounded result set. Citation validation checks that referenced IDs belong to the evidence. Conclusions can still be wrong. Workflow suggestions are based on repeated app transitions. They require review. The app cannot restore arbitrary editor state, access a live document through an authenticated connector, or run a proposed automation for you.
-- The KDE application uses Python and Qt with a bundled HTML interface. It has no hardware-backed key recovery. The package is unsigned. The sample UI shows invented data.
+- The KDE application uses Python and Qt with a bundled HTML interface. It has no hardware-backed key recovery. The sample UI shows invented data.
 
 ## Maintenance and removal
 

@@ -1,5 +1,5 @@
 pkgname=screenleaf
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 pkgdesc='Searchable, encrypted Wayland history for KDE Plasma'
 arch=('x86_64')
@@ -17,7 +17,7 @@ package() {
     install -m755 packaging/smoke-test.sh "$root/packaging/"
     find "$root" -type d -name __pycache__ -prune -exec rm -r {} +
     install -m755 screenleaf setup.sh "$root/"
-    install -m644 LICENSE PLAN.md README.md requirements.lock "$root/"
+    install -m644 LICENSE PLAN.md README.md requirements.lock requirements-build.lock "$root/"
     ln -s /opt/screenleaf/screenleaf "$pkgdir/usr/bin/screenleaf"
     ln -s /opt/screenleaf/setup.sh "$pkgdir/usr/bin/screenleaf-setup"
 }
