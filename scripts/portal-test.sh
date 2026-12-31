@@ -7,7 +7,9 @@ export HOME="$tmp" XDG_RUNTIME_DIR="$tmp" XDG_CONFIG_HOME="$tmp/config" XDG_DATA
 unset DISPLAY WAYLAND_DISPLAY SESSION_MANAGER
 dbus-run-session -- bash -eu <<'EOS'
 export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
-/usr/lib/at-spi2-registryd >"$HOME/atlog" 2>&1 &
+registry=/usr/lib/at-spi2-registryd
+if [[ ! -x "$registry" ]]; then registry=/usr/libexec/at-spi2-registryd; fi
+"$registry" >"$HOME/atlog" 2>&1 &
 export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
 export PIPEWIRE_RUNTIME_DIR="$HOME"
 pipewire >"$HOME/pwlog" 2>&1 &

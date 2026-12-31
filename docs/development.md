@@ -36,7 +36,15 @@ The portal test saves settings during capture and processes pending disconnect e
 
 Local checks covered encryption, reconstruction, deletion, private source suppression, QR masking and protected backup omission, OCR, text retrieval, date filters, workflows, AI citation rejection and a real stdio MCP handshake with revocation. GUI checks exercised navigation, inspection, QR filtering, comparison, a day brief and lock. Virtual KWin tests exercised activity-only, one window and two displays. Separate live OpenAI smoke tests used invented material for text answers, image OCR and embeddings. The automated tests require no cloud account.
 
-### Synthetic measurements
+## Build Linux releases
+
+On an x86_64 Arch build host with Git, makepkg, fakeroot, bsdtar, rpmbuild and dpkg-deb, run `./packaging/build.sh` from a checkout. If dpkg-deb is unavailable the builder uses Docker with the Debian 13 slim image for that step. The script packages HEAD by default. Pass a commit or tree ID to build a specific snapshot. Uncommitted files are excluded.
+
+The builder stages the application once using PKGBUILD. It skips local runtime dependency checks because the target package managers install those dependencies. The DEB and RPM use the same files under `/opt/screenleaf` and the same command links as the Arch package. The tarball contains the full source tree. The four unsigned archives and `SHA256SUMS` go into `dist/`. Run `(cd dist && sha256sum -c SHA256SUMS)` before uploading.
+
+Install each native package in a disposable target system and run `screenleaf-setup --desktop` as a regular user. Run `/opt/screenleaf/packaging/smoke-test.sh` to check the system bindings, GStreamer pipeline, OCR, search and encrypted archive. For the extracted tarball, use `./setup.sh` and `./packaging/smoke-test.sh`. Open the demo separately to check Qt WebEngine. These checks use fictional data. Test actual capture in a disposable Plasma session as described above.
+
+## Synthetic measurements
 
 On a Ryzen AI Max+ 395, 32 generated 1120×650 frames produced the following compressed image payloads. These exclude database overhead, thumbnails, text and vectors.
 

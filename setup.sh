@@ -6,11 +6,22 @@ data="${XDG_DATA_HOME:-$HOME/.local/share}"
 conf="${XDG_CONFIG_HOME:-$HOME/.config}"
 venv="${SCREENLEAF_VENV:-$PWD/.venv}"
 if [[ $PWD == /opt/screenleaf ]]; then venv="$data/screenleaf/venv"; fi
-if [[ ! -x "$venv/bin/python" ]]; then uv venv --system-site-packages --python /usr/bin/python "$venv"; fi
-uv pip install --python "$venv/bin/python" -r requirements.lock --no-deps
 export PYTHONNOUSERSITE=1
+if command -v uv >/dev/null; then
+    if [[ ! -x "$venv/bin/python" ]]; then
+        uv venv --system-site-packages --python /usr/bin/python3 "$venv"
+    fi
+    uv pip install --python "$venv/bin/python" -r requirements.lock --no-deps
+else
+    # Debian and Ubuntu ship venv and pip via python3-venv. Keep their system
+    # interpreter so the environment can see Qt, D-Bus and GStreamer bindings.
+    if [[ ! -x "$venv/bin/python" ]] || ! "$venv/bin/python" -m pip --version >/dev/null 2>&1; then
+        /usr/bin/python3 -m venv --system-site-packages "$venv"
+    fi
+    "$venv/bin/python" -m pip install --no-deps -r requirements.lock
+fi
 "$venv/bin/python" -c 'from screenleaf_app.app import Window; from screenleaf_app.mcp import server; import secretstorage,onnxruntime,tokenizers,vosk,qrcode'
-if [[ ! -f /usr/share/tessdata/eng.traineddata ]]; then
+if ! grep -qx eng < <(tesseract --list-langs 2>/dev/null); then
     mkdir -p "$venv/tessdata"
     eng="$venv/tessdata/eng.traineddata"
     if [[ ! -f $eng ]]; then curl -fsSL https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata -o "$eng"; fi

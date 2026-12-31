@@ -4,22 +4,72 @@
 
 ## Install
 
-On a current Arch-family desktop with Plasma, PipeWire and its session manager already running, install the distribution dependencies. Review the package list before proceeding.
+Use an x86_64 Linux desktop running KDE Plasma 6 on Wayland, KWin, PipeWire, a session manager and the KDE desktop portal. The interface uses Qt WebEngine. Recording depends on KWin scripting and the KDE portal even when another desktop offers PipeWire screen sharing. Check `echo "$XDG_SESSION_TYPE"` for `wayland` and `plasmashell --version` for Plasma 6.
+
+### Native packages
+
+Choose the [package for your distribution](../README.md#install). The Debian, Fedora and Arch packages install under `/opt/screenleaf` and provide `screenleaf` and `screenleaf-setup` in `/usr/bin`. Run `screenleaf-setup --desktop` as your login user, then `screenleaf --demo`. The installer keeps Python packages in `$XDG_DATA_HOME/screenleaf/venv` (normally `~/.local/share/screenleaf/venv`). Quit the viewer from the tray before upgrading and rerun setup afterward.
+
+The DEB targets Debian 13 and Ubuntu 26.04 with Plasma (including Kubuntu). Ubuntu needs the Universe repository. The RPM targets Fedora 44. RPM distributions differ in their package names. A compatible file format alone does not ensure dependencies are available. Other distributions and versions are unverified.
+
+We checked installation, the demo, OCR, encrypted storage, search and KWin activity tracking in containers on Debian 13, Ubuntu 26.04 and Fedora 44. Fedora also passed a two-display recording test in a virtual Plasma session. On Debian and Ubuntu, the automated test could not complete the KDE sharing dialog with OpenGL active. Screen recording on those two systems remains unverified. Before relying on it, share a display showing only sample content, hide Screenleaf, then check Home for a saved image and search for a visible word.
+
+### Install from source
+
+The `.tar.gz` is a source archive. Keep the extracted directory in place because shortcuts and integrations reference it. Use the matching dependencies below, or install equivalent packages on another Linux distribution. The target is system Python 3.13 or 3.14 with matching PySide6 including WebEngine and WebChannel, D-Bus, PyGObject and GStreamer bindings. Binary Python wheels also require a compatible glibc system.
+
+<details>
+<summary>Debian 13 or Ubuntu 26.04</summary>
 
 ```bash
-sudo pacman -S --needed git python uv python-dbus python-gobject python-numpy \
+sudo apt install ca-certificates curl unzip python3-venv python3-dbus python3-gi \
+  python3-gst-1.0 gir1.2-atspi-2.0 python3-numpy python3-pil python3-nacl \
+  python3-rapidfuzz python3-onnxruntime python3-qrcode python3-secretstorage \
+  python3-pyside6.qtwebenginewidgets python3-pyside6.qtwebchannel qt6-wayland qt6-svg-plugins \
+  kwin-wayland kwin-common pipewire xdg-desktop-portal xdg-desktop-portal-kde gstreamer1.0-pipewire gstreamer1.0-plugins-base \
+  tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
+```
+
+</details>
+
+<details>
+<summary>Fedora KDE 44</summary>
+
+```bash
+sudo dnf install ca-certificates curl unzip python3 uv gobject-introspection python3-dbus python3-gobject \
+  python3-gstreamer1 at-spi2-core python3-numpy python3-pillow python3-pynacl \
+  python3-rapidfuzz python3-onnxruntime python3-qrcode python3-secretstorage \
+  python3-pyside6 qt6-qtwebengine qt6-qtwayland libglvnd-gles kwin pipewire xdg-desktop-portal xdg-desktop-portal-kde \
+  pipewire-gstreamer gstreamer1-plugins-base tesseract tesseract-langpack-eng dejavu-sans-fonts
+```
+
+</details>
+
+<details>
+<summary>Arch Linux and derivatives</summary>
+
+```bash
+sudo pacman -S --needed python uv python-dbus python-gobject python-numpy \
   python-pillow python-pynacl python-rapidfuzz python-onnxruntime-cpu \
-  python-qrcode python-secretstorage pyside6 qt6-webengine \
+  python-qrcode python-secretstorage pyside6 qt6-webengine qt6-svg at-spi2-core \
   xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-base \
   sqlcipher tesseract tesseract-data-eng ttf-dejavu curl unzip ffmpeg espeak-ng
+```
 
-git clone https://github.com/fluxism/screenleaf.git
-cd screenleaf
+</details>
+
+Download and [verify the archive](../README.md#install), then run the following as your normal user. For a Git checkout, start with the last two commands from the repository root.
+
+```bash
+tar -xzf screenleaf-0.2.1.tar.gz
+cd screenleaf-0.2.1
 ./setup.sh --desktop
 ./screenleaf --demo
 ```
 
-Run setup as your own user. It builds a system-site-packages virtual environment with uv, installs pinned Python packages, checks imports and installs a checksum-verified English OCR model inside the environment if needed. No capture permission is requested at install time.
+### Setup options
+
+Setup requires network access. It creates a virtual environment with access to system packages using uv or Python's venv and pip. It installs the locked Python dependencies, checks imports and downloads a checksum-verified English OCR model if needed. No capture permission is requested at install time. Use `screenleaf-setup` for native packages or `./setup.sh` in the source directory. Optional voice input uses FFmpeg and speech output uses espeak-ng.
 
 | Flag | Effect |
 |---|---|
@@ -29,9 +79,7 @@ Run setup as your own user. It builds a system-site-packages virtual environment
 | `--service` | Install the same desktop integration, enable the systemd user service at graphical login and start it now in the tray. |
 | `--agents` | Register the stdio server with Codex and link the companion skill. Requires the Codex CLI. Does not grant history access. |
 
-The demo creates an isolated temporary database and twelve invented moments. It never starts capture. Launch **Screenleaf** from Plasma or run `./screenleaf` without flags to create your archive. If installed from a checkout, keep it in place since shortcuts and integrations reference that path.
-
-For an Arch package built from this checkout, run `(cd packaging && makepkg -s)`. Install the resulting package with pacman and run `screenleaf-setup --desktop` as your login user. The package places sources under /opt/screenleaf and keeps the environment in the user data directory. First setup requires network access. Rebuild the environment after a distribution Python minor-version upgrade.
+The demo creates an isolated temporary database and twelve invented moments. It never starts capture. Launch **Screenleaf** from Plasma or run `screenleaf` without flags to create your archive.
 
 ## First run
 

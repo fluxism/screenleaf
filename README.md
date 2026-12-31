@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Search your desktop history on KDE Plasma.</strong><br>
-  Version 0.2.0 · Plasma 6 on Wayland · Arch Linux and CachyOS
+  Version 0.2.1 · Linux x86_64 · KDE Plasma 6 on Wayland
 </p>
 
 <p align="center">
@@ -25,22 +25,25 @@ Remember the error message but forgot which terminal showed it? Screenleaf perio
 
 ## Install
 
-Start on a Plasma 6 Wayland desktop with PipeWire and WirePlumber running. Install the dependencies, then run setup as your regular user.
+Screenleaf runs on **KDE Plasma 6 on Wayland**. Recording uses KWin, the KDE screen sharing portal, PipeWire and a session manager such as WirePlumber. Use a Plasma session even if your distribution also ships GNOME. Other desktop environments and X11 sessions are unsupported for recording.
+
+Download the matching file and `SHA256SUMS` from the [latest release](https://github.com/fluxism/screenleaf/releases/latest). The packages are unsigned. In a directory containing just the downloaded files, run `sha256sum --ignore-missing -c SHA256SUMS` and check that your file reports **OK**.
+
+| Linux distribution | Download | Install from the download directory |
+|---|---|---|
+| Debian 13 / Kubuntu 26.04 | `.deb` | `sudo apt install ./screenleaf_*_amd64.deb` |
+| Fedora KDE 44 | `.rpm` | `sudo dnf install ./screenleaf-*.x86_64.rpm` |
+| Arch Linux and derivatives | `.pkg.tar.zst` | `sudo pacman -U ./screenleaf-*-x86_64.pkg.tar.zst` |
+| Other Plasma 6 systems | `.tar.gz` | [Install dependencies and run from source](docs/guide.md#install-from-source) |
+
+After installing a native package, run these commands **as your normal user**. Setup downloads Python dependencies and adds Screenleaf to the Plasma launcher.
 
 ```bash
-sudo pacman -S --needed git python uv python-dbus python-gobject python-numpy \
-  python-pillow python-pynacl python-rapidfuzz python-onnxruntime-cpu \
-  python-qrcode python-secretstorage pyside6 qt6-webengine \
-  xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-base \
-  sqlcipher tesseract tesseract-data-eng ttf-dejavu curl unzip ffmpeg espeak-ng
-
-git clone https://github.com/fluxism/screenleaf.git
-cd screenleaf
-./setup.sh --desktop
-./screenleaf --demo
+screenleaf-setup --desktop
+screenleaf --demo
 ```
 
-Setup adds Screenleaf to the Plasma launcher. Keep the checkout in place. The demo opens 12 sample moments in a temporary archive and never records your desktop.
+The demo opens 12 sample moments in a temporary archive and never records your desktop.
 
 [Package installation and optional models](docs/guide.md#install) · [Start in the tray at login](docs/guide.md#plasma-controls) · [Upgrading and removal](docs/guide.md#maintenance-and-removal)
 
@@ -67,7 +70,7 @@ Search for `"North Coast"` and open the travel notes. The inspector puts the scr
 > [!IMPORTANT]
 > **Capture all is on by default.** It can save private windows, password prompts and the Screenleaf viewer, even while you’re idle. Detection can miss sensitive content. Pause before handling secrets, or turn off **Settings → Collection → Capture all** for filtered capture.
 
-1. Close the demo window and launch **Screenleaf** from Plasma or run `./screenleaf` without flags. Choose a profile and create an archive passphrase. **There is no recovery key.**
+1. Close the demo window and launch **Screenleaf** from Plasma or run `screenleaf` without flags. Choose a profile and create an archive passphrase. **There is no recovery key.**
 2. Start with **Local intelligence** for on-device search and 30 days of history. Choose **High privacy** to limit capture to one filtered window.
 3. Click **Start** and select the displays or window in KDE. Open the tray menu to pause, lock the archive or forget the last ten minutes.
 
@@ -83,7 +86,7 @@ For automatic recording, open **Settings → Startup**, enable **Start Screenlea
 
 Screenleaf includes a read-only Model Context Protocol (MCP) server. An agent can search past screens, compare two moments and cite what it found. It cannot watch your live desktop, type, click or start recording.
 
-With the Codex CLI installed, run `./setup.sh --agents` and restart your client. Open **Agents** in an unlocked archive to grant access. Registration alone grants nothing.
+With the Codex CLI installed, run `screenleaf-setup --agents` (or `./setup.sh --agents` from source) and restart your client. Open **Agents** in an unlocked archive to grant access. Registration alone grants nothing.
 
 ![MCP access controls with a 24-hour history window, a 15-minute lifetime and screenshot previews disabled](docs/agents.webp)
 
