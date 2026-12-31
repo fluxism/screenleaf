@@ -586,11 +586,12 @@ class Service:
                     require_pass(db, a["password"])
                 ids = [r["id"] for r in db.rows("select id from moments")]
             elif a.get("minutes"):
+                now = time.time()
                 ids = [
                     r["id"]
                     for r in db.rows(
-                        "select id from moments where end>=?",
-                        [time.time() - 60 * a["minutes"]],
+                        "select id from moments where ts<=? and end>=?",
+                        [now, now - 60 * a["minutes"]],
                     )
                 ]
             elif a.get("field") in ("app", "url", "project"):
@@ -611,8 +612,7 @@ class Service:
                 ]
             else:
                 ids = a["ids"]
-            db.remove(ids)
-            return len(ids)
+            return db.remove(ids)
         if op == "export":
             db.export(destination(a["path"]))
             return

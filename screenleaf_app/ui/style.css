@@ -420,9 +420,22 @@ header {
   border-radius: 7px;
   color: white;
 }
-.pick {
+#momentsBar.selecting {
+  position: sticky;
+  top: 84px;
+  z-index: 2;
+  background: var(--layer);
+  border: 1px solid #ad99ff55;
+  border-radius: 13px;
+  padding: 10px 12px;
+}
+.card.picked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px #9275ff88;
+}
+.pick,
+.delete-one {
   position: absolute;
-  left: 10px;
   top: 10px;
   color: white;
   opacity: 0;
@@ -430,12 +443,30 @@ header {
   border: 1px solid #989eb777;
   padding: 5px;
 }
+.pick {
+  left: 10px;
+}
+.delete-one {
+  right: 10px;
+}
+.delete-one:hover,
+.delete-one:focus-visible {
+  background: #88283f;
+}
+.selecting + .cards .delete-one {
+  display: none;
+}
+.selecting + .cards .pick,
+.card:hover .delete-one,
+.delete-one:focus,
 .card:hover .pick,
-.pick.on,
 .pick:focus {
   opacity: 1;
 }
-.pick.on {
+.pick[aria-pressed="false"] svg {
+  visibility: hidden;
+}
+.pick[aria-pressed="true"] {
   background: #7959f3;
 }
 .caption {
@@ -466,6 +497,7 @@ header {
 }
 .list .caption {
   flex: 1;
+  min-width: 0;
 }
 .cards.list {
   grid-template-columns: 1fr;

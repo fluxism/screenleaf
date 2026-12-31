@@ -3,6 +3,7 @@
 import os
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from unittest.mock import patch
@@ -152,11 +153,98 @@ for name, selector in [
 js("actions.suggest('what was I working on Tuesday?');actions.send()")
 wait("chat.length===1 && chat[0].a.includes('Atlas')")
 snap("answer")
+
+# Exercise deletion through the desktop bridge against the disposable archive.
+click('.nav[data-v="Home"]')
+wait("all('.card').length === 12")
+click('.card[data-v="6"]')
+wait("current?.id === 6 && $('#dialog [data-v=one]')")
+click("#dialog [data-v=one]")
+wait("dlg.innerText.includes('Delete this moment?')")
+click("[data-act=erase]")
+wait("!dlg.open && S.total === 11 && all('.card').length === 11")
+assert js("!rows.some(r => r.id === 6) && $('#toast').innerText === 'Deleted 1 moment'")
+
+click('.card[data-v="7"] .delete-one')
+wait("dlg.open && dlg.innerText.includes('#7')")
+with patch.object(w.s.db, "remove", side_effect=ValueError("Test failure")):
+    click("[data-act=erase]")
+    wait("$('#error').innerText === 'Test failure' && !$('[data-act=erase]').disabled")
+assert js("rows.some(r => r.id === 7)")
+click("[data-act=erase]")
+wait("!dlg.open && S.total === 10 && all('.card').length === 10")
+click("[data-act=select]")
+click("[data-act=selectAll]")
+wait("all('.picked').length === 10")
+click("[data-act=clearSelection]")
+click('.card[data-v="8"]')
+click('.card[data-v="9"] .pick')
+wait("!dlg.open && all('.picked').length === 2")
+snap("selection")
+click("[data-act=layout]")
+wait("all('.list .picked').length === 2")
+js("$('.picked').dispatchEvent(new KeyboardEvent('keydown', {key:'Delete', bubbles:true}))")
+wait("dlg.innerText.includes('Delete 2 moments?')")
+click("#dialog [data-act=close]")
+assert js("!dlg.open && selected.length === 2 && S.total === 10")
+click("[data-v=selected]")
+release = threading.Event()
+remove = w.s.db.remove
+
+
+def slow_remove(ids):
+    assert release.wait(10)
+    return remove(ids)
+
+
+with patch.object(w.s.db, "remove", side_effect=slow_remove) as operation:
+    click("[data-act=erase]")
+    wait("dlg.innerText.includes('Deleting') && $('#dialog [data-act=erase]').disabled")
+    click("[data-act=erase]")
+    release.set()
+    wait("!dlg.open && S.total === 8 && all('.card').length === 8")
+    operation.assert_called_once_with([8, 9])
+assert js("!selecting && !selected.length && !rows.some(r => [8,9].includes(r.id))")
+assert js("$('#view .muted').innerText.startsWith('8 moments')")
+
+for minutes, label in [(60, "past hour"), (1440, "past 24 hours")]:
+    cutoff = time.time() - minutes * 60
+    keep = [r["id"] for r in w.s.db.rows("select id from moments where end<?", [cutoff])]
+    assert 0 < len(keep) < js("rows.length")
+    click("[data-act=recent]")
+    click(f'#dialog [data-v="{minutes}"]')
+    wait(f"dlg.innerText.includes('Delete the {label}?')")
+    snap(f"delete-{minutes}")
+    click("[data-act=erase]")
+    wait(f"!dlg.open && S.total === {len(keep)} && all('.card').length === {len(keep)}")
+    assert js(f"rows.every(r => {keep}.includes(r.id))")
+
+# Select all covers the currently loaded page, not an unseen match or other apps.
+for i in range(121):
+    w.s.db.add({"app": "Paged", "title": f"Page {i}"})
+w.resize(850, 640)
+js("filter('app:Paged')")
+wait("all('.card').length === 120")
+click("[data-act=select]")
+click("[data-act=selectAll]")
+wait("selected.length === 120")
+js("$('main').scrollTop = $('main').scrollHeight")
+snap("paged")
+assert js("$('main').scrollWidth === $('main').clientWidth")
+click("[data-act=more]")
+wait("all('.card').length === 121 && all('.picked').length === 120")
+click("[data-act=selectAll]")
+click("[data-v=selected]")
+wait("dlg.innerText.includes('Delete 121 moments?')")
+click("[data-act=erase]")
+wait(f"!dlg.open && S.total === {len(keep)} && all('.card').length === {len(keep)}")
+assert js(f"rows.every(r => {keep}.includes(r.id))")
+w.resize(1420, 920)
 js("actions.lock()")
 wait("document.querySelector('#level')")
 snap("setup")
 assert js("document.querySelector('#level').value") == "1"
-print("PASS · navigation, inspector, QR filter, compare, day question, lock & setup")
+print("PASS · navigation, inspector, QR filter, compare, day question, deletion, lock & setup")
 w.hide()
 w.page.deleteLater()
 app.processEvents()

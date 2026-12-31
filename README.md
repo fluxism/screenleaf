@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Search your desktop history on KDE Plasma.</strong><br>
-  Version 0.1.2 · Plasma 6 on Wayland · Arch Linux and CachyOS
+  Version 0.2.0 · Plasma 6 on Wayland · Arch Linux and CachyOS
 </p>
 
 <p align="center">

@@ -55,6 +55,53 @@ def test_storage(db, tmp_path):
     assert not db.rows("select * from tiles")
 
 
+def test_delete_selection(db):
+    service = Service(lambda *_: None)
+    service.db = db
+    service.broker.permit()
+    frame = Image.new("RGB", (512, 512), "red")
+    first, _ = db.add({"text": "removedalpha"}, frame)
+    second, _ = db.add({"text": "removedbeta"}, frame)
+    survivor, _ = db.add({"text": "survivor"}, frame)
+    db.store_semantic(first, "example", b"vector")
+    db.store_semantic(survivor, "example", b"keep")
+
+    request = {"ids": [first, second, first, 999]}
+    assert service.perform("delete", request) == 2
+    assert service.perform("delete", request) == 0
+    assert service.broker.grant is None
+    assert service.status()["total"] == 1
+    for table in ("moments", "words", "tris", "semantic"):
+        assert db.rows(f"select rowid as n from {table}") == [{"n": survivor}]
+    assert db.rows("select refs from tiles") == [{"refs": 4}]
+    assert db.image(survivor).tobytes() == frame.tobytes()
+    assert not search(db, "removedalpha", semantic=False)
+    assert db.remove([survivor]) == 1
+    assert not db.rows("select * from tiles")
+
+
+@pytest.mark.parametrize("minutes", [60, 1440])
+def test_delete_recent_overlaps_across_displays(db, minutes, monkeypatch):
+    service = Service(lambda *_: None)
+    service.db = db
+    now = 1_800_000_000
+    monkeypatch.setattr(time, "time", lambda: now)
+    boundary = now - minutes * 60
+    older, _ = db.add({"ts": boundary - 1, "app": "Keep"})
+    db.add({"ts": boundary - 10, "monitor": "2", "app": "Extended"})
+    _, added = db.add({"ts": boundary, "monitor": "2", "app": "Extended"})
+    assert not added
+    db.add({"ts": boundary, "app": "At boundary"})
+    db.add({"ts": now, "app": "Latest"})
+    future, _ = db.add({"ts": now + 1, "app": "Later"})
+    assert service.perform("delete", {"minutes": minutes}) == 3
+    assert db.rows("select id from moments order by id") == [
+        {"id": older},
+        {"id": future},
+    ]
+    assert service.perform("delete", {"minutes": minutes}) == 0
+
+
 def test_ocr(db, tmp_path):
     import qrcode
 

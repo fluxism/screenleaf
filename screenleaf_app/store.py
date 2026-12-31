@@ -7,6 +7,7 @@ import os
 import shutil
 import threading
 import time
+from collections import Counter
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
@@ -314,6 +315,7 @@ class Store:
 
     @serialized
     def remove(self, ids):
+        removed = 0
         with self.db:
             for i in ids:
                 row = self.db.execute(
@@ -322,17 +324,29 @@ class Store:
                 if not row:
                     continue
                 if row[0]:
-                    self.db.executemany(
-                        "update tiles set refs=refs-1 where hash=?",
-                        [(bytes.fromhex(h),) for h in json.loads(row[0])[3:]],
-                    )
+                    # A grid can reuse the same tile many times. Only touch its
+                    # hashes, never scan the entire archive for unused tiles.
+                    for h, count in Counter(json.loads(row[0])[3:]).items():
+                        key = bytes.fromhex(h)
+                        if not self.db.execute(
+                            "delete from tiles where hash=? and refs=?", (key, count)
+                        ).rowcount:
+                            self.db.execute(
+                                "update tiles set refs=refs-? where hash=?", (count, key)
+                            )
                 self.db.execute("delete from semantic where id=?", (i,))
                 for table in ("words", "tris", "moments"):
                     self.db.execute(f"delete from {table} where rowid=?", (i,))
-            self.db.execute("delete from tiles where refs<=0")
-            for t in ["words", "tris"]:
-                self.db.execute(f"insert into {t}({t}) values('optimize')")
+                removed += 1
+            if not removed:
+                return 0
+            # DELETE already removes matches. Let FTS5 merge incrementally
+            # instead of rewriting both full indexes for every single delete.
+            if not self.db.execute("select 1 from moments limit 1").fetchone():
+                for t in ("words", "tris"):
+                    self.db.execute(f"insert into {t}({t}) values('optimize')")
         self.db.execute("pragma incremental_vacuum").fetchall()
+        return removed
 
     @serialized
     def prune(self):

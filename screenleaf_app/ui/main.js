@@ -71,6 +71,7 @@ let rpc,
   q = "",
   pic = "",
   selected = [],
+  selecting = false,
   list = false,
   limit = 120,
   generation = 0,
@@ -121,7 +122,7 @@ function dismiss() {
 }
 dlg.oncancel = (ev) => {
   ev.preventDefault();
-  dismiss();
+  if (!erasing) dismiss();
 };
 function slider(n, help = false) {
   const title = `<h2 id="lt">${levels[n][0]}</h2>`;
@@ -228,13 +229,15 @@ function heading(t, sub, buttons = "") {
 }
 async function go(n) {
   page = n;
+  selecting = false;
+  selected = [];
   generation++;
   document.querySelector("main").scrollTop = 0;
   all(".nav").forEach((b) => b.classList.toggle("active", b.dataset.v == n));
   let v = $("#view");
   v.innerHTML = "";
   if (n == "Home" && !S.config.showHome && !q && !pic) {
-    v.innerHTML = empty(
+    v.innerHTML = heading("Your history", "", recentButton()) + empty(
       "What are you looking for?",
       "Enter a question above or open the timeline.",
     );
@@ -345,8 +348,56 @@ function appicon(app) {
             : ["terminal", "#77ddc7"];
   return `<div class="appicon" style="color:${k[1]};background:${k[1]}19">${icon(k[0])}</div>`;
 }
+function recentButton() {
+  return btn("recent", "trash-2", "Delete recent", "btn");
+}
 function cards() {
-  return `<div class="cards ${list ? "list" : ""}">${rows.map((r) => `<div tabindex="0" role="button" class="card" data-act="open" data-v="${r.id}"><div class="shot">${r.thumb ? `<img alt="" src="${r.thumb}">` : icon("activity")}<span class="label">${time(r.ts)}</span>${btn("pick", "check", "", "pick " + (selected.includes(r.id) ? "on" : ""), r.id, "Select moment")}</div><div class="caption row">${appicon(r.app)}<div class="grow"><b class="truncate">${e(r.title || r.text.slice(0, 70) || r.app)}</b><small class="truncate">${e(r.app)}  ·  ${q || pic ? e(r.why) : day(r.ts)}   ·  ${e(r.project || "Screen")}</small></div>${icon("chevron-right")}</div></div>`).join("")}</div>`;
+  return `<div class="cards ${list ? "list" : ""}">${rows.map((r) => `
+    <div tabindex="0" role="button" class="card" data-act="card" data-v="${r.id}">
+      <div class="shot">
+        ${r.thumb ? `<img alt="" src="${r.thumb}">` : icon("activity")}
+        <span class="label">${time(r.ts)}</span>
+        ${btn("pick", "check", "", "pick", r.id, "Select moment")}
+        ${btn("deleteOne", "trash-2", "", "delete-one", r.id, "Delete moment")}
+      </div>
+      <div class="caption row">${appicon(r.app)}
+        <div class="grow">
+          <b class="truncate">${e(r.title || r.text.slice(0, 70) || r.app)}</b>
+          <small class="truncate">${e(r.app)}  ·  ${q || pic ? e(r.why) : day(r.ts)}   ·  ${e(r.project || "Screen")}</small>
+        </div>${icon("chevron-right")}
+      </div>
+    </div>`).join("")}</div>`;
+}
+function updateSelection() {
+  const bar = $("#momentsBar"), count = selected.length;
+  const title = selecting ? count + " selected" : q || pic ? "Best matches" : "Recent moments";
+  const buttons = selecting
+    ? [
+        count === rows.length
+          ? btn("clearSelection", "x", "Deselect all", "btn mini")
+          : btn("selectAll", "check", "Select all shown", "btn mini"),
+        count === 2 && btn("compare", "git-compare-arrows", "Compare", "btn mini"),
+        count > 0 && btn("recover", "history", "Recover draft", "btn mini"),
+        count > 0 && btn("askPicked", "sparkles", "Ask", "btn mini"),
+        count > 0 && btn("forget", "trash-2", "Delete selected", "danger mini", "selected"),
+        btn("none", "x", "Done", "btn mini"),
+      ]
+    : [
+        btn("filter", "clock", "Today", "chip", "today"),
+        btn("filter", "calendar", "Yesterday", "chip", "yesterday"),
+        btn("filter", "scan-line", "QR codes", "chip", "has:qr"),
+        rows.length && btn("select", "square-dashed-mouse-pointer", "Select", "btn mini"),
+      ];
+  bar.classList.toggle("selecting", selecting);
+  bar.innerHTML = `<h2 aria-live="polite">${title}</h2><div class="row wrap">${buttons.filter(Boolean).join("")}${btn("layout", list ? "layout-grid" : "list", "", "btn mini", "", "Change layout")}</div>`;
+  const picked = new Set(selected);
+  for (const card of all(".card")) {
+    const on = picked.has(+card.dataset.v);
+    card.classList.toggle("picked", on);
+    card.querySelector(".pick").setAttribute("aria-pressed", on);
+    if (selecting) card.setAttribute("aria-pressed", on);
+    else card.removeAttribute("aria-pressed");
+  }
 }
 function draw() {
   let home = page == "Home",
@@ -357,7 +408,7 @@ function draw() {
     searching
       ? `${rows.length} results · ${q || "Similar screens"}`
       : `${S.total.toLocaleString()} moments   /   ${S.indexed} indexed for AI   /   ${levels[S.config.level][0]}`,
-    (searching ? btn("reset", "x", "Clear") : "") +
+    (searching ? btn("reset", "x", "Clear") : home ? recentButton() : "") +
       (S.config.level === 4 && S.config.cloudEmbed && q
         ? btn("deep", "cloud", "Cloud search")
         : "") +
@@ -386,7 +437,8 @@ function draw() {
           ),
       )
       .join("")}</section>`;
-  view.innerHTML += `<div class="row spread section"><h2>${selected.length ? selected.length + " selected" : searching ? "Best matches" : "Recent moments"}</h2><div class="row wrap">${selected.length ? btn("compare", "git-compare-arrows", "Compare", "btn mini") + btn("recover", "history", "Recover draft", "btn mini") + btn("askPicked", "sparkles", "Ask", "btn mini") + btn("forget", "trash-2", "", "danger mini", "selected", "Delete selected") + btn("none", "x", "", "mini") : btn("filter", "clock", "Today", "chip", "today") + btn("filter", "calendar", "Yesterday", "chip", "yesterday") + btn("filter", "scan-line", "QR codes", "chip", "has:qr")}${btn("layout", list ? "layout-grid" : "list", "", "btn mini", "", "Change layout")}</div></div>${cards()}${rows.length === limit ? btn("more", "plus", "Load more", "btn section") : ""}`;
+  view.innerHTML += `<div id="momentsBar" class="row spread wrap section"></div>${cards()}${rows.length === limit ? btn("more", "plus", "Load more", "btn section") : ""}`;
+  updateSelection();
 }
 async function results() {
   let n = ++generation;
@@ -403,6 +455,9 @@ async function results() {
     let data = await call("list", { q: range, picture: pic, semantic, limit });
     if (generation !== n) return;
     rows = data;
+    const shown = new Set(rows.map((r) => r.id));
+    selected = selected.filter((id) => shown.has(id));
+    if (!rows.length) selecting = false;
     draw();
   }
 }
@@ -420,7 +475,6 @@ function filter(v) {
   q = v;
   pic = "";
   limit = 120;
-  selected = [];
   $("#query").value = q;
   go("Home");
 }
@@ -443,16 +497,29 @@ actions.span = () => {
   span = { 24: 6, 6: 1, 1: 168, 168: 24 }[span];
   go("Timeline");
 };
+actions.card = (id) => selecting ? actions.pick(id) : openMoment(id);
+actions.select = () => {
+  selecting = true;
+  updateSelection();
+};
 actions.pick = (id) => {
   id = +id;
   selected = selected.includes(id)
     ? selected.filter((i) => i !== id)
     : [...selected, id];
-  draw();
+  actions.select();
+};
+actions.selectAll = () => {
+  selected = rows.map((r) => r.id);
+  updateSelection();
+};
+actions.clearSelection = () => {
+  selected = [];
+  updateSelection();
 };
 actions.none = () => {
-  selected = [];
-  draw();
+  selecting = false;
+  actions.clearSelection();
 };
 actions.filters = () =>
   modal(
@@ -1096,7 +1163,7 @@ function privacy() {
     `<div class="cols section"><div class="panel stack"><h2>${levels[c.level][0]}</h2><p>${levels[c.level][1]}</p><div>${e(S.state)} · ${S.backlog} jobs queued</div><small>${e(S.error)}</small>${btn("go", "sliders-horizontal", "Edit rules", "btn", "Settings")}</div>
 <div class="panel stack"><h2>${bytes(S.size)} stored</h2><small>${S.oldest ? "Since " + day(S.oldest) : "No history"} · limit ${c.gib} GiB / ${c.days} days</small><p>${S.oldest && Date.now() / 1000 - S.oldest >= 86400 ? "Projected retention at current usage: " + Math.min(c.days, Math.round((((c.gib * 2 ** 30) / S.size) * (Date.now() / 1000 - S.oldest)) / 86400)) + " days" : "Usage estimates appear after 24 hours."}</p>${btn("export", "download", "Export encrypted archive")}</div></div>
 <div class="panel section stack"><h2>Today’s activity log</h2>${u.map((r) => `<div class="row spread"><b>${e(r.kind)}</b><small>${r.n} events · ${bytes(r.bytes)} · ${r.i + r.o} tokens</small></div>`).join("") || "<p>No recorded requests.</p>"}<small>${cost ? "Estimated $" + cost.toFixed(4) : "Enter token rates in Settings for cost estimates."}</small></div>
-<div class="panel section stack"><h2>Delete history</h2><p>This also removes related local text, notes and vectors. It cannot undo previous exports or cloud requests.</p><div class="row wrap">${[10, 60, 1440].map((v) => btn("forget", "trash-2", v + " min", "danger", v)).join("")}${btn("forget", "archive", "All history", "danger", "all")}</div>
+<div class="panel section stack"><h2>Delete history</h2><p>This also removes related local text, notes and vectors. It cannot undo previous exports or cloud requests.</p><div class="row wrap">${recentChoices([10, 60, 1440])}${btn("forget", "archive", "All history", "danger", "all")}</div>
 <div class="cols">${field("since", "From", "", "date")}${field("until", "Before", "", "date")}</div>${btn("forget", "calendar-days", "Delete date range", "btn", "range")}
 <div class="row"><select id="delField"><option>app</option><option>project</option><option>url</option></select><input id="exact" placeholder="Exact value">${btn("forget", "trash-2", "Delete", "danger", "source")}</div></div>`;
 }
@@ -1212,47 +1279,82 @@ actions.doExport = async () => {
   dismiss();
   toast("Backup saved");
 };
-let deletion = {};
+const recentLabels = { 10: "Past 10 minutes", 60: "Past hour", 1440: "Past 24 hours" };
+function recentChoices(minutes) {
+  return minutes.map((v) => btn("forget", "trash-2", recentLabels[v], "danger", v)).join("");
+}
+actions.recent = () =>
+  modal(
+    "Delete recent history",
+    `<p>Choose a time range across all apps and displays.</p><div class="row wrap">${recentChoices([60, 1440])}</div>`,
+  );
+let deletion, erasing = false;
+function momentCount(n) {
+  return n.toLocaleString() + (n === 1 ? " moment" : " moments");
+}
+function confirmDelete(target, title, detail = "") {
+  deletion = target;
+  modal(
+    title,
+    `<p>${e(detail)} This is permanent. Recording will pause and agent access will close.</p>
+     ${target.all && !S.demo ? field("pw", "Passphrase", "", "password") : ""}
+     <div class="row section">${btn("close", "", "Cancel", "btn")}${btn("erase", "trash-2", "Permanently delete", "danger right")}</div>`,
+  );
+}
+actions.deleteOne = (id) => {
+  const r = rows.find((r) => r.id === +id);
+  if (r) confirmMoment(r);
+};
+function confirmMoment(r) {
+  confirmDelete({ ids: [r.id] }, "Delete this moment?", `${r.app} · ${day(r.ts)} · ${time(r.ts)} · #${r.id}.`);
+}
 actions.deleteSession = async () => {
-  selected = await call("session", { id: current.id });
-  actions.forget("selected");
+  const r = current;
+  const ids = await call("session", { id: r.id });
+  if (current === r && $("#dialog [data-act=deleteSession]"))
+    confirmDelete({ ids }, "Delete " + momentCount(ids.length) + "?", "App session for " + r.app + ".");
 };
 actions.forget = (mode) => {
-  if (mode == "range" && (!$("#since").value || !$("#until").value))
-    throw Error("Select both dates");
-  if (mode == "source" && !$("#exact").value)
-    throw Error("Enter an exact value");
-  deletion =
-    mode == "one"
-      ? { ids: [current.id] }
-      : mode == "all"
-        ? { all: true }
-        : mode == "selected"
-          ? { ids: selected }
-          : mode == "range"
-            ? {
-                range:
-                  "after:" + $("#since").value + " before:" + $("#until").value,
-              }
-            : mode == "source"
-              ? { field: $("#delField").value, value: $("#exact").value }
-              : { minutes: +mode };
-  modal(
-    "Delete " +
-      (mode == "all"
-        ? "all history"
-        : mode == "selected"
-          ? selected.length + " moments"
-          : "these moments") +
-      "?",
-    `<p>This is permanent. Capture pauses and agent grants expire.</p>${mode == "all" && !S.demo ? field("pw", "Passphrase", "", "password") : ""}${btn("erase", "trash-2", "Permanently delete", "danger section")}`,
-  );
+  if (mode === "one") return confirmMoment(current);
+  if (mode === "selected") {
+    if (!selected.length) throw Error("Select at least one moment");
+    return confirmDelete({ ids: [...selected] }, "Delete " + momentCount(selected.length) + "?", "Only the selected moments will be removed.");
+  }
+  if (mode === "all") return confirmDelete({ all: true }, "Delete all history?");
+  if (mode === "range") {
+    const since = $("#since").value, until = $("#until").value;
+    if (!since || !until || since >= until) throw Error("Choose a valid date range");
+    return confirmDelete({ range: `after:${since} before:${until}` }, "Delete this date range?", `From ${since} until just before ${until}.`);
+  }
+  if (mode === "source") {
+    const field = $("#delField").value, value = $("#exact").value;
+    if (!value) throw Error("Enter an exact value");
+    return confirmDelete({ field, value }, "Delete matching moments?", `All moments with ${field} “${value}”.`);
+  }
+  if (recentLabels[mode])
+    confirmDelete(
+      { minutes: +mode },
+      "Delete the " + recentLabels[mode].toLowerCase() + "?",
+      "All moments overlapping this period will be removed across all apps and displays, including moments that started earlier.",
+    );
 };
 actions.erase = async () => {
-  let n = await call("delete", { ...deletion, password: $("#pw")?.value });
-  dismiss();
-  clearAll();
-  toast("Deleted " + n + " moments");
+  if (erasing) return;
+  erasing = true;
+  const button = $("#dialog [data-act=erase]");
+  const label = button.querySelector("span");
+  label.textContent = "Deleting…";
+  $("#error").textContent = "";
+  all("#dialog button, #dialog input").forEach((b) => b.disabled = true);
+  try {
+    const n = await call("delete", { ...deletion, password: $("#pw")?.value });
+    await clearAll();
+    toast(n ? "Deleted " + momentCount(n) : "No matching moments to delete");
+  } finally {
+    erasing = false;
+    label.textContent = "Permanently delete";
+    all("#dialog button, #dialog input").forEach((b) => b.disabled = false);
+  }
 };
 actions.panic = () => call("panic");
 actions.lock = () => call("lock");
@@ -1309,9 +1411,15 @@ actions.doPause = async (v) => {
   await call("stop", { minutes: +v });
   dismiss();
 };
-function clearAll() {
+async function clearAll() {
+  clearTimeout(searchTimer);
+  generation++;
   dismiss();
+  root.replaceChildren();
   rows = [];
+  buckets = [];
+  end = Date.now() / 1000;
+  limit = 120;
   q = "";
   pic = "";
   chat = [];
@@ -1321,7 +1429,9 @@ function clearAll() {
   fileData = "";
   insights = null;
   page = "Home";
-  shell();
+  S = await call("status");
+  if (S.unlocked) shell();
+  else auth();
 }
 let searchTimer;
 document.addEventListener("input", (ev) => {
@@ -1354,6 +1464,8 @@ document.onclick = (ev) => {
       .catch(fail);
 };
 document.onkeydown = (ev) => {
+  if (erasing) return;
+  if (!dlg.open && selecting && ev.key === "Escape") actions.none();
   if (ev.ctrlKey && ev.key == "k" && $("#query")) {
     ev.preventDefault();
     dismiss();
@@ -1365,9 +1477,16 @@ document.onkeydown = (ev) => {
     clearTimeout(searchTimer);
     filter(ev.target.value);
   }
-  if (ev.key == "Enter" && ev.target.classList.contains("card"))
+  if (["Enter", " "].includes(ev.key) && ev.target.classList.contains("card")) {
+    ev.preventDefault();
     ev.target.click();
-  if (ev.target.closest("textarea,input")) return;
+  }
+  if (ev.target.closest("textarea,input,select") || ev.target.isContentEditable) return;
+  if (!dlg.open && ev.key === "Delete" && !ev.repeat) {
+    const card = ev.target.closest(".card");
+    if (selecting && selected.length) actions.forget("selected");
+    else if (!selecting && card) actions.deleteOne(card.dataset.v);
+  }
   if (current && $("canvas")) {
     if (ev.key == "ArrowLeft") actions.prev();
     if (ev.key == "ArrowRight") actions.next();
@@ -1390,8 +1509,11 @@ document.onmouseover = async (ev) => {
 };
 let refreshTimer;
 async function refresh() {
-  const total = S.total;
-  S = await call("status");
+  if (erasing) return;
+  const total = S.total, n = generation;
+  const status = await call("status");
+  if (erasing || generation !== n) return;
+  S = status;
   if (!S.unlocked) return;
   state();
   if (
@@ -1401,7 +1523,7 @@ async function refresh() {
     S.config.showHome &&
     !q &&
     !pic &&
-    !selected.length
+    !selecting
   ) {
     end = Date.now() / 1000;
     await results();
